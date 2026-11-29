@@ -466,6 +466,8 @@ button {
 
 .bk__cover {
   left: calc(var(--d) / -2);
+  background-size: cover;
+  background-position: center;
   width: var(--d);
   transform: rotateY(90deg) translateZ(calc(var(--ws) / 2));
   box-shadow: 0 30px 60px -28px rgba(20, 16, 10, 0.55);
@@ -666,7 +668,7 @@ button {
   display: block;
   width: 100%;
   max-height: 64vh;
-  aspect-ratio: 474 / 900;
+  aspect-ratio: 636 / 900;
   overflow: visible;
   filter: drop-shadow(0 18px 30px rgba(10, 4, 0, 0.45));
 }

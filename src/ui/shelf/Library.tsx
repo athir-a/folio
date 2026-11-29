@@ -6,7 +6,7 @@ import { AddBookButton } from './AddBookButton';
 import { BookSheet } from './BookSheet';
 import { Carousel, LOOP_MIN, type CursorState } from './carousel';
 import { Cursor } from './Cursor';
-import { coverImage, spineImage } from './spineArt';
+import { fallbackCover, spineImage } from './spineArt';
 
 const TABS = [
   { label: 'All', from: '', to: '' },
@@ -48,19 +48,31 @@ export function Library() {
     [rawBooks],
   );
 
-  // the carousel's callbacks outlive renders, so they read the latest sorted list from a ref
-  const booksRef = useRef(books);
-  booksRef.current = books;
-
   const stage = useRef<HTMLDivElement>(null);
   const carousel = useRef<Carousel | null>(null);
   const [active, setActive] = useState(0);
   const [dir, setDir] = useState(1);
   const [cursor, setCursor] = useState<CursorState>('');
   const [sheetFor, setSheetFor] = useState<string | null>(null);
-  /** Box art per book, and which first-page render it was drawn from. */
-  const [art, setArt] = useState<Record<string, { spine: string; cover: string; src: string }>>({});
+  /** Spine art per book (plus a typeset cover when the PDF had none), and the render it came from. */
+  const [art, setArt] = useState<Record<string, { spine: string; fallback?: string; src: string }>>({});
+  /** The new book whose turn it is: it has a slot on the shelf and is about to fall into it. */
   const [dropping, setDropping] = useState<string | null>(null);
+  /** Whether that book has started falling. */
+  const [falling, setFalling] = useState(false);
+
+  /**
+   * The books actually standing on the slab. A new book only joins once its art is drawn
+   * and its turn comes, so the shelf never shows gaps for waiting books or blank boxes.
+   */
+  const shelf = useMemo(
+    () => books.filter((b) => art[b.id] && (!entering[b.id] || b.id === dropping)),
+    [books, art, entering, dropping],
+  );
+
+  // the carousel's callbacks outlive renders, so they read the latest shelf from a ref
+  const shelfRef = useRef(shelf);
+  shelfRef.current = shelf;
 
   // ---------- carousel lifecycle ----------
   useEffect(() => {
@@ -70,7 +82,7 @@ export function Library() {
         setActive(i);
         setDir(d);
       },
-      onOpen: (i) => setSheetFor(booksRef.current[i]?.id ?? null),
+      onOpen: (i) => setSheetFor(shelfRef.current[i]?.id ?? null),
       onCursor: setCursor,
     });
     carousel.current = c;
@@ -86,8 +98,8 @@ export function Library() {
     for (const b of books) {
       const src = coverUrls[b.id] ?? '';
       if (art[b.id]?.src === src) continue;
-      void Promise.all([spineImage(b, src || undefined), coverImage(b, src || undefined)]).then(
-        ([spine, cover]) => live && setArt((a) => ({ ...a, [b.id]: { spine, cover, src } })),
+      void Promise.all([spineImage(b, src || undefined), src ? undefined : fallbackCover(b)]).then(
+        ([spine, fallback]) => live && setArt((a) => ({ ...a, [b.id]: { spine, fallback, src } })),
       );
     }
     return () => {
@@ -96,37 +108,52 @@ export function Library() {
   }, [books, coverUrls, art]);
 
   useEffect(() => {
+    // on first load, wait until every shelved book has its art so the shelf appears whole
+    if (books.some((b) => !entering[b.id] && !art[b.id])) return;
     carousel.current?.setBooks(
-      books.map((b) => ({
+      shelf.map((b) => ({
         id: b.id,
         spine: art[b.id]?.spine ?? null,
-        cover: art[b.id]?.cover ?? null,
-        hidden: !!entering[b.id] && dropping !== b.id,
+        cover: coverUrls[b.id] ?? art[b.id]?.fallback ?? null,
+        hidden: b.id === dropping && !falling,
       })),
     );
-  }, [books, art, entering, dropping, loaded]);
+  }, [shelf, books, art, coverUrls, entering, dropping, falling, loaded]);
 
   // ---------- new books drop onto the slab, one at a time ----------
-  // a ref guards the queue, so re-renders mid-drop never cancel the pending fall
+  // refs guard the queue, so re-renders mid-drop never cancel or repeat a fall
   const inFlight = useRef<string | null>(null);
+  const started = useRef<string | null>(null);
+
+  // pick the next waiting book whose art is ready; this gives it a slot on the shelf
+  useEffect(() => {
+    if (inFlight.current || !carousel.current) return;
+    const next = books.find((b) => entering[b.id] && art[b.id]);
+    if (!next) return;
+    inFlight.current = next.id;
+    setDropping(next.id);
+  }, [books, entering, art, dropping]);
+
+  // once its slot exists, glide to it while the neighbours part, then let it fall in
   useEffect(() => {
     const c = carousel.current;
-    if (inFlight.current || !c) return;
-    const index = books.findIndex((b) => entering[b.id]);
+    if (!c || !dropping || started.current === dropping) return;
+    const index = shelf.findIndex((b) => b.id === dropping);
     if (index < 0) return;
-    const id = books[index].id;
-    inFlight.current = id;
+    started.current = dropping;
+    const id = dropping;
     c.goTo(index);
     window.setTimeout(() => {
-      setDropping(id);
+      setFalling(true);
       void c.drop(id).then(() => {
         land(id);
         finishEnter(id);
         inFlight.current = null;
+        setFalling(false);
         setDropping(null);
       });
     }, 520);
-  }, [books, entering, dropping, land, finishEnter]);
+  }, [shelf, dropping, land, finishEnter]);
 
   // ---------- the sheet stops the cover tilting and the shelf from moving ----------
   useEffect(() => {
@@ -146,16 +173,16 @@ export function Library() {
       if (t.closest('input, textarea, [contenteditable]')) return;
       if (e.key === 'ArrowRight') carousel.current?.step(1);
       else if (e.key === 'ArrowLeft') carousel.current?.step(-1);
-      else if (e.key === 'Enter' && books[active] && !t.closest('button')) setSheetFor(books[active].id);
+      else if (e.key === 'Enter' && shelf[active] && !t.closest('button')) setSheetFor(shelf[active].id);
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [reading, sheetFor, books, active]);
+  }, [reading, sheetFor, shelf, active]);
 
   // ---------- tabs ----------
-  const activeBook = books[active];
+  const activeBook = shelf[active];
   const tab = tabFor(activeBook);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [ind, setInd] = useState({ x: 0, w: 0 });
@@ -171,7 +198,7 @@ export function Library() {
 
   const jump = (i: number) => {
     const t = TABS[i];
-    const index = t.from ? books.findIndex((b) => initial(b) >= t.from && initial(b) <= t.to) : 0;
+    const index = t.from ? shelf.findIndex((b) => initial(b) >= t.from && initial(b) <= t.to) : 0;
     if (index >= 0) carousel.current?.goTo(index);
   };
 
@@ -192,7 +219,7 @@ export function Library() {
       {books.length > 0 && (
         <nav className="tabs glass" aria-label="Browse by title">
           {TABS.map((t, i) => {
-            const has = !t.from || books.some((b) => initial(b) >= t.from && initial(b) <= t.to);
+            const has = !t.from || shelf.some((b) => initial(b) >= t.from && initial(b) <= t.to);
             return (
               <button
                 key={t.label}
@@ -241,13 +268,13 @@ export function Library() {
 
       <div ref={stage} className="stage" aria-label="Your books" role="listbox" />
 
-      {books.length > 1 && (
+      {shelf.length > 1 && (
         <>
           <button
             className="arrow arrow--prev glass"
             aria-label="Previous book"
             onClick={() => carousel.current?.step(-1)}
-            disabled={books.length < LOOP_MIN && active === 0}
+            disabled={shelf.length < LOOP_MIN && active === 0}
           >
             ←
           </button>
@@ -255,7 +282,7 @@ export function Library() {
             className="arrow arrow--next glass"
             aria-label="Next book"
             onClick={() => carousel.current?.step(1)}
-            disabled={books.length < LOOP_MIN && active === books.length - 1}
+            disabled={shelf.length < LOOP_MIN && active === shelf.length - 1}
           >
             →
           </button>
@@ -278,7 +305,7 @@ export function Library() {
       {sheetBook && (
         <BookSheet
           book={sheetBook}
-          cover={art[sheetBook.id]?.cover}
+          cover={coverUrls[sheetBook.id] ?? art[sheetBook.id]?.fallback}
           from={() => carousel.current?.coverRect() ?? null}
           onClose={() => setSheetFor(null)}
         />

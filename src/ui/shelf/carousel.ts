@@ -37,6 +37,10 @@ interface Tape {
   lift: number;
   /** 0..1 progress of the drop-in, or null when resting. */
   drop: number | null;
+  /** Pixels still to slide when books are inserted or removed; eases to 0. */
+  offset: number;
+  /** 0..1, eases in for copies that appear when the shelf starts looping. */
+  appear: number;
 }
 
 /** Below this many books the shelf is finite: looping one or two books looks odd. */
@@ -138,6 +142,8 @@ export class Carousel {
   setBooks(items: CarouselItem[]) {
     const prev = this.items;
     const prevN = prev.length;
+    // where every tape is drawn right now, so inserts can slide from there instead of jumping
+    const was = new Map(this.tapes.map((t) => [t.key, this.xAt(this.rel(t.v, this.s)) + t.offset]));
     // the book in front now, and the one the shelf is gliding to
     const frontId = prevN ? prev[mod(Math.round(this.s), prevN)]?.id : undefined;
     const targetId = prevN ? prev[mod(Math.round(this.T), prevN)]?.id : undefined;
@@ -151,7 +157,9 @@ export class Carousel {
     const next: Tape[] = [];
     for (let c = 0; c < copies; c++) {
       items.forEach((item, i) => {
-        const key = `${item.id}#${c}`;
+        // the copy that sits in front keeps key #0, so a short shelf turning into a loop
+        // reuses the books already on screen
+        const key = `${item.id}#${loop ? (c + COPIES - 1) % COPIES : 0}`;
         const t = old.get(key) ?? this.make(key);
         old.delete(key);
         t.book = i;
@@ -170,7 +178,6 @@ export class Carousel {
       this.setFace(t.cover, items[t.book].cover);
     }
 
-    // when the shelf's shape changes, re-seat it on the same book (in the middle copy when looping)
     // when the shelf's shape changes, re-seat it on the same books (in the middle copy when
     // looping), keeping any glide in progress so a drop-in still lands where it's headed
     if (loop !== this.loop || N !== prevN) {
@@ -186,6 +193,23 @@ export class Carousel {
       // a short shelf can't glide the long way round; pick the copy nearest the front
       if (loop) this.T = at(targetId) + N * Math.round((this.s - at(targetId)) / N);
     }
+    // books already on screen slide from where they were; new ones ease in
+    const far = this.W * 0.6;
+    for (const t of this.tapes) {
+      const from = was.get(t.key);
+      if (from === undefined) {
+        t.offset = 0;
+        t.appear = prevN === 0 || reduced() ? 1 : 0;
+        continue;
+      }
+      const off = from - this.xAt(this.rel(t.v, this.s));
+      if (Math.abs(off) > far) {
+        // a copy that wrapped round the loop: fade it in rather than sweep it across
+        t.offset = 0;
+        t.appear = 0;
+      } else t.offset = reduced() ? 0 : off;
+    }
+
     // indexes may have shifted, so always re-announce the front book
     this.active = -1;
   }
@@ -218,6 +242,10 @@ export class Carousel {
       .filter((x) => x.book === book)
       .sort((a, b) => Math.abs(this.rel(a.v, this.T)) - Math.abs(this.rel(b.v, this.T)))[0];
     if (!t) return Promise.resolve();
+    // it's on its way down now, so it stays visible until the next update arrives
+    this.items = this.items.map((it, i) => (i === book ? { ...it, hidden: false } : it));
+    t.appear = 1;
+    t.offset = 0;
     if (reduced()) return Promise.resolve();
     t.drop = 0;
     return new Promise((res) => this.drops.set(id, res));
@@ -252,7 +280,7 @@ export class Carousel {
     const shadow = document.createElement('div');
     shadow.className = 'bk-shadow';
     this.shade.append(shadow);
-    return { key, book: 0, v: 0, el, spine, cover, shadow, lift: 0, drop: null };
+    return { key, book: 0, v: 0, el, spine, cover, shadow, lift: 0, drop: null, offset: 0, appear: 1 };
   }
 
   private setFace(face: HTMLDivElement, url: string | null) {
@@ -264,7 +292,8 @@ export class Carousel {
     this.H = this.root.clientHeight || 260;
     this.W = this.root.clientWidth || 800;
     this.ws = (this.H * 142) / 840;
-    this.d = (this.H * 474) / 900;
+    // the cover face is the PDF's real cover, so the box is as deep as a book page is wide
+    this.d = this.H / 1.414;
     this.gap = this.H * 0.03;
     this.root.style.setProperty('--ws', `${this.ws}px`);
     this.root.style.setProperty('--d', `${this.d}px`);
@@ -275,6 +304,11 @@ export class Carousel {
     if (!this.loop) return v - at;
     const L = this.tapes.length;
     return mod(v - at + L / 2, L) - L / 2;
+  }
+
+  /** Centre of a tape at relative index r: spines step along, the open cover pushes its neighbours apart. */
+  private xAt(r: number) {
+    return r * (this.ws + this.gap) + (this.d - this.ws + 1.6 * this.gap) * B(r);
   }
 
   private front(): Tape | undefined {
@@ -340,7 +374,7 @@ export class Carousel {
     this.tiltY += (ty - this.tiltY) * kt;
     this.tiltX += (tx - this.tiltX) * kt;
 
-    const { H, ws, d, gap } = this;
+    const { H, ws, d } = this;
     const edge = this.W / 2;
     const kl = instant ? 1 : 1 - Math.exp(-12 * dt);
 
@@ -348,7 +382,10 @@ export class Carousel {
       const item = this.items[t.book];
       const r = this.rel(t.v, this.s);
       const a = Math.abs(r);
-      const x = r * (ws + gap) + (d - ws + 1.6 * gap) * B(r);
+      // ease out any slide left over from an insert, and any fade-in of a new copy
+      t.offset = instant || Math.abs(t.offset) < 0.1 ? 0 : t.offset * Math.exp(-9 * dt);
+      t.appear = instant ? 1 : Math.min(1, t.appear + dt / 0.35);
+      const x = this.xAt(r) + t.offset;
 
       // fade out as books reach the ends of the slab, where the grass hides them
       const fade = clamp((edge - Math.abs(x) - ws * 0.2) / (ws * 1.6), 0, 1);
@@ -390,7 +427,8 @@ export class Carousel {
       const y = -o * 0.025 * H - t.lift * 0.045 * H + dropY;
       t.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateZ(${rz.toFixed(3)}deg) rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg)`;
       t.el.style.zIndex = String(Math.round(100 - a * 4));
-      t.el.style.opacity = fade < 1 ? fade.toFixed(3) : '';
+      const alpha = fade * t.appear;
+      t.el.style.opacity = alpha < 1 ? alpha.toFixed(3) : '';
       t.el.style.setProperty('--shade-sp', (o * 0.55).toFixed(3));
       t.el.style.setProperty('--shade-cv', ((1 - o) * 0.5).toFixed(3));
 
@@ -400,7 +438,7 @@ export class Carousel {
       const cast = H * 0.28;
       const airborne = 1 - Math.min(1, -(dropY - t.lift * 0.045 * H) / (H * 1.2));
       t.shadow.style.width = `${(foot + cast).toFixed(1)}px`;
-      t.shadow.style.opacity = (fade * shadowK * airborne).toFixed(3);
+      t.shadow.style.opacity = (alpha * shadowK * airborne).toFixed(3);
       t.shadow.style.transform = `translate3d(${(x - foot / 2 - cast).toFixed(1)}px, ${(o * H * 0.035).toFixed(1)}px, 0) scale(${(0.6 + 0.4 * shadowK * airborne).toFixed(3)})`;
     }
 

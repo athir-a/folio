@@ -4,7 +4,7 @@ import { useLibrary } from '../../state/libraryStore';
 
 interface Props {
   book: BookRecord;
-  /** The book's box-cover art, shown as the poster. */
+  /** The book's cover, shown as the poster. */
   cover?: string;
   /** Where the book's cover sits on screen, so the sheet can grow out of it. */
   from: () => DOMRect | null;
@@ -18,13 +18,13 @@ const TILT = 'rotate(-4.5deg)';
 
 /** Ink blots that spread to reveal the poster: centre and delay (ms). */
 const BLOBS: [number, number, number][] = [
-  [150, 330, 0],
-  [340, 600, 120],
-  [250, 120, 220],
-  [90, 760, 300],
-  [400, 250, 360],
-  [260, 860, 420],
-  [230, 470, 180],
+  [201, 330, 0],
+  [456, 600, 120],
+  [336, 120, 220],
+  [121, 760, 300],
+  [537, 250, 360],
+  [349, 860, 420],
+  [309, 470, 180],
 ];
 
 function dateLabel(ms: number) {
@@ -141,13 +141,13 @@ export function BookSheet({ book, cover, from, onClose }: Props) {
       <div className="sheet__backdrop" onClick={() => close()} />
       <div className="sheet__card glass">
         <div className="sheet__art">
-          <svg className="sheet__poster" viewBox="0 0 474 900" aria-hidden="true">
+          <svg className="sheet__poster" viewBox="0 0 636 900" aria-hidden="true">
             <defs>
               <filter id={`ink-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
                 <feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves={3} seed={7} />
                 <feDisplacementMap in="SourceGraphic" scale={120} xChannelSelector="R" yChannelSelector="G" />
               </filter>
-              <mask id={`mask-${uid}`} maskUnits="userSpaceOnUse" x={-200} y={-200} width={874} height={1300}>
+              <mask id={`mask-${uid}`} maskUnits="userSpaceOnUse" x={-200} y={-200} width={1036} height={1300}>
                 <g filter={`url(#ink-${uid})`}>
                   {BLOBS.map(([cx, cy], i) => (
                     <circle
@@ -164,12 +164,12 @@ export function BookSheet({ book, cover, from, onClose }: Props) {
                 </g>
               </mask>
               <clipPath id={`clip-${uid}`}>
-                <rect width={474} height={900} />
+                <rect width={636} height={900} />
               </clipPath>
             </defs>
             <g clipPath={`url(#clip-${uid})`}>
               <g mask={`url(#mask-${uid})`}>
-                {cover && <image href={cover} width={474} height={900} preserveAspectRatio="none" />}
+                {cover && <image href={cover} width={636} height={900} preserveAspectRatio="xMidYMid slice" />}
               </g>
             </g>
           </svg>
