@@ -191,14 +191,11 @@ button {
 
 .grass--front {
   left: 50%;
-  /* the art is 1080×392; its dense grass starts ~13% of the width below the top, and that line
-     sits just above the books' feet so it tucks over their bases (the tall dandelion pokes up past it) */
-  bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.273);
+  /* top edge sits just above the books' feet, so it tucks over their bases */
+  bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.2435);
   width: max(100vw, 900px);
   margin-left: calc(max(100vw, 900px) / -2);
-  /* the strip is screen-wide, so rotating it made the whole ground seesaw; it only leans a little instead */
-  animation-name: lean;
-  animation-duration: 9s;
+  animation-duration: 6s;
   animation-delay: -1.5s;
 }
 
@@ -1662,16 +1659,6 @@ button {
   }
   to {
     transform: rotate(0.6deg) skewX(-0.6deg);
-  }
-}
-
-/* a faint breeze for the front strip: its base stays put and only the blade tips drift a few pixels */
-@keyframes lean {
-  from {
-    transform: skewX(0.35deg);
-  }
-  to {
-    transform: skewX(-0.35deg);
   }
 }
 
