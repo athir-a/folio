@@ -191,8 +191,9 @@ button {
 
 .grass--front {
   left: 50%;
-  /* top edge sits just above the books' feet, so it tucks over their bases */
-  bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.2435);
+  /* the art is 1080×392; its dense grass starts ~13% of the width below the top, and that line
+     sits just above the books' feet so it tucks over their bases (the tall dandelion pokes up past it) */
+  bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.273);
   width: max(100vw, 900px);
   margin-left: calc(max(100vw, 900px) / -2);
   animation-duration: 6s;
