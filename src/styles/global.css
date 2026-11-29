@@ -196,7 +196,9 @@ button {
   bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.273);
   width: max(100vw, 900px);
   margin-left: calc(max(100vw, 900px) / -2);
-  animation-duration: 6s;
+  /* the strip is screen-wide, so rotating it made the whole ground seesaw; it only leans a little instead */
+  animation-name: lean;
+  animation-duration: 9s;
   animation-delay: -1.5s;
 }
 
@@ -1660,6 +1662,16 @@ button {
   }
   to {
     transform: rotate(0.6deg) skewX(-0.6deg);
+  }
+}
+
+/* a faint breeze for the front strip: its base stays put and only the blade tips drift a few pixels */
+@keyframes lean {
+  from {
+    transform: skewX(0.35deg);
+  }
+  to {
+    transform: skewX(-0.35deg);
   }
 }
 
