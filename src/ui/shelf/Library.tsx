@@ -3,7 +3,7 @@ import type { BookRecord } from '../../db/libraryDb';
 import { useLibrary } from '../../state/libraryStore';
 import { SettingsButtons } from '../common/SettingsButtons';
 import { AddBookButton } from './AddBookButton';
-import { OpenBook } from './OpenBook';
+import { BookCard } from './BookCard';
 import { Carousel, type CursorState } from './carousel';
 import { Cursor } from './Cursor';
 import { fallbackCover, spineImage } from './spineArt';
@@ -283,7 +283,7 @@ export function Library() {
       </footer>
 
       {sheetBook && (
-        <OpenBook
+        <BookCard
           book={sheetBook}
           cover={coverUrls[sheetBook.id] ?? art[sheetBook.id]?.fallback}
           from={() => carousel.current?.coverRect() ?? null}

@@ -213,6 +213,8 @@ button {
 .library--hidden {
   opacity: 0;
   pointer-events: none;
+  /* wait until the reader has faded in over it, so the bright scene never shows between */
+  transition-delay: 0.35s;
 }
 
 .topbar {
@@ -599,38 +601,166 @@ button {
   pointer-events: none;
 }
 
-/* ---------- the open book ---------- */
+/* ---------- the selected book's card ---------- */
 
 /*
- * A selected book flies off the shelf and its cover swings open on the spine: the
- * left page is a bookplate, the right page is the page you stopped on.
+ * A frosted card that grows out of the turned cover. Its foot tucks behind the grass in
+ * front of the slab (the card lives under the grass layer), with enough padding that
+ * nothing important is hidden. Inside: a small copy of the book opening, and the details
+ * in large type.
  */
-.ob {
-  --pg-h: min(74vh, 660px, calc(44vw * 1.414));
-  --pg-w: calc(var(--pg-h) / 1.414);
-  --paper: #fbf6ea;
-  --paper-ink: #2a221c;
+.sheet {
   position: fixed;
   inset: 0;
   z-index: 9;
-  display: grid;
-  place-items: center;
 }
 
-.ob__backdrop {
+.sheet__backdrop {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.35), rgba(30, 16, 8, 0.7));
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
+  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.25), rgba(30, 16, 8, 0.6));
 }
 
-.ob__book {
+.sheet__card {
+  /* how far the card runs down behind the grass */
+  --tuck: 6.5vh;
+  position: absolute;
+  top: 128px;
+  bottom: calc(var(--base) - 5vh);
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 48px;
+  width: min(1100px, 94vw);
+  padding: 32px 44px calc(var(--tuck) + 28px);
+  border-radius: 24px;
+  background: rgba(58, 38, 28, 0.55);
+  transform: translateX(-50%);
+}
+
+.sheet__close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--ink-dim);
+}
+
+.sheet__close:hover {
+  background: rgba(255, 244, 228, 0.14);
+  color: var(--ink);
+}
+
+/* --- the details --- */
+
+.sheet__info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.sheet__info .lbl {
+  color: var(--amber);
+}
+
+.sheet__title {
+  margin: 10px 0 14px;
+  font-family: var(--serif);
+  font-size: clamp(34px, 4.4vw, 64px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.sheet__meta {
+  font-size: 15px;
+  color: var(--ink-dim);
+}
+
+.sheet__progress {
+  margin-top: 26px;
+}
+
+.sheet__progress .m__in {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.sheet__pct {
+  font-family: var(--serif);
+  font-size: clamp(34px, 3.4vw, 48px);
+  line-height: 1;
+  color: var(--amber);
+  text-shadow: 0 0 24px rgba(242, 166, 90, 0.35);
+}
+
+.sheet__pctlabel {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+}
+
+.sheet__bar {
+  height: 8px;
+  margin: 12px 0 30px;
+  border-radius: 999px;
+  background: rgba(255, 246, 234, 0.16);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.sheet__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f7c27f, var(--amber), var(--amber-deep));
+  box-shadow: 0 0 14px rgba(242, 166, 90, 0.6);
+  transform-origin: 0 50%;
+}
+
+.sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* every line of the details sits in its own mask and rises out of it */
+.m {
+  overflow: hidden;
+}
+
+.m__in {
+  display: block;
+}
+
+/* room for the buttons' shadows and focus rings inside their mask */
+.m--pad {
+  margin: -8px;
+  padding: 8px;
+}
+
+/* --- the little book, opening --- */
+
+.sheet__book {
+  --pg-h: min(400px, calc(26vw * 1.414), calc(100vh - var(--base) - 230px));
+  --pg-w: calc(var(--pg-h) / 1.414);
+  --paper: #fbf6ea;
+  --paper-ink: #2a221c;
   position: relative;
   width: calc(var(--pg-w) * 2);
   height: var(--pg-h);
-  perspective: 2400px;
-  pointer-events: none;
+  perspective: 1800px;
 }
 
 /* the closed book sits where the right-hand page will be */
@@ -641,7 +771,6 @@ button {
   width: var(--pg-w);
   height: var(--pg-h);
   transform-style: preserve-3d;
-  pointer-events: auto;
 }
 
 .ob__page {
@@ -649,7 +778,7 @@ button {
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: 10px;
+  gap: calc(var(--pg-h) * 0.02);
   padding: calc(var(--pg-h) * 0.05) calc(var(--pg-w) * 0.08);
   border: 0;
   border-radius: 2px 6px 6px 2px;
@@ -657,8 +786,8 @@ button {
   color: var(--paper-ink);
   text-align: center;
   box-shadow:
-    0 30px 60px -20px rgba(10, 4, 0, 0.6),
-    /* a few page edges peeking out under the top sheet */ 2px 2px 0 -1px #efe6d2,
+    0 24px 40px -18px rgba(10, 4, 0, 0.6),
+    2px 2px 0 -1px #efe6d2,
     4px 4px 0 -2px #e6dbc3;
   cursor: pointer;
 }
@@ -667,17 +796,25 @@ button {
 .ob__foot,
 .ob__eyebrow {
   font-family: var(--sans);
-  font-size: clamp(8px, 1vw, 10px);
+  font-size: max(7px, calc(var(--pg-w) * 0.03));
   font-weight: 600;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: rgba(42, 34, 28, 0.62);
 }
 
-.ob__running {
+.ob__running,
+.ob__foot {
+  display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.ob__foot em {
+  margin-left: 0.8em;
+  font-style: normal;
+  opacity: 0.7;
 }
 
 .ob__sheet {
@@ -692,29 +829,11 @@ button {
   max-height: 100%;
   mix-blend-mode: multiply;
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.4s ease;
 }
 
 .ob__sheet canvas.is-ready {
   opacity: 1;
-}
-
-.ob__foot {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.ob__foot em {
-  margin-left: 0.8em;
-  font-style: normal;
-  opacity: 0.7;
-}
-
-.ob__page--right:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 3px;
 }
 
 /* the cover leaf hinges on the spine (its left edge) */
@@ -752,7 +871,7 @@ button {
   border-radius: 6px 2px 2px 6px;
   background: linear-gradient(270deg, rgba(60, 40, 20, 0.22), rgba(60, 40, 20, 0.06) 7%, transparent 16%), var(--paper);
   color: var(--paper-ink);
-  box-shadow: 0 30px 60px -20px rgba(10, 4, 0, 0.6);
+  box-shadow: 0 24px 40px -18px rgba(10, 4, 0, 0.6);
 }
 
 .ob__shade {
@@ -765,107 +884,39 @@ button {
 
 .ob__plate {
   position: absolute;
-  inset: calc(var(--pg-w) * 0.07);
+  inset: calc(var(--pg-w) * 0.08);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 18px;
+  gap: calc(var(--pg-h) * 0.012);
+  padding: calc(var(--pg-w) * 0.06);
   border: 1px solid rgba(42, 34, 28, 0.22);
   text-align: center;
 }
 
 .ob__title {
-  margin: 6px 0 0;
+  margin-top: calc(var(--pg-h) * 0.01);
   font-family: var(--serif);
-  font-size: clamp(20px, 2.6vw, 38px);
-  font-weight: 400;
+  font-size: calc(var(--pg-w) * 0.1);
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
 
 .ob__author {
   font-family: var(--serif);
-  font-size: clamp(13px, 1.2vw, 16px);
+  font-size: calc(var(--pg-w) * 0.05);
   color: rgba(42, 34, 28, 0.75);
 }
 
-.ob__progress {
-  margin-top: 18px;
-  font-size: 12px;
-  color: rgba(42, 34, 28, 0.62);
-}
-
-.ob__bar {
-  display: block;
-  width: min(180px, 100%);
-  height: 2px;
-  margin: 8px auto 0;
-  background: rgba(42, 34, 28, 0.14);
-}
-
-.ob__bar span {
-  display: block;
-  height: 100%;
-  background: var(--amber-deep);
-}
-
-.ob__actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.ob__link {
-  padding: 4px 6px;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  color: rgba(42, 34, 28, 0.6);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.ob__link:hover {
-  color: var(--paper-ink);
-}
-
-.ob__link--danger {
-  color: #a3361f;
-}
-
-.ob__close {
+/* blank paper (with the same spine shading) that the ink eats through to form the page */
+.ink-veil {
   position: absolute;
-  top: 20px;
-  right: 24px;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--hair);
-  border-radius: 50%;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  font-size: 22px;
-  line-height: 1;
-  color: var(--ink);
-}
-
-/* every line of the bookplate sits in its own mask and rises out of it */
-.m {
-  overflow: hidden;
-}
-
-.m__in {
-  display: block;
-}
-
-/* room for the button's shadow and focus ring inside its mask */
-.m--pad {
-  margin: -8px;
-  padding: 8px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 /* ---------- ring cursor ---------- */
@@ -1875,25 +1926,34 @@ button {
     justify-content: center;
   }
 
-  /* a phone shows the spread small, so the bookplate tightens up */
-  .ob {
-    --pg-h: min(70vh, calc(47vw * 1.414));
+  /* phones stack the little book over the details, and the card scrolls if it must */
+  .sheet__card {
+    top: 108px;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 20px;
+    padding: 22px 22px calc(var(--tuck) + 20px);
+    overflow-y: auto;
   }
 
-  .ob__plate {
-    padding: 8px;
-    gap: 3px;
+  .sheet__book {
+    --pg-h: min(30vh, calc(40vw * 1.414));
   }
 
-  .ob__progress {
-    margin-top: 8px;
-    font-size: 10px;
+  .sheet__info {
+    align-self: stretch;
   }
 
-  .ob__actions .btn {
-    height: 32px;
-    padding: 0 12px;
-    font-size: 11px;
+  .sheet__title {
+    font-size: 32px;
+  }
+
+  .sheet__progress {
+    margin-top: 16px;
+  }
+
+  .sheet__bar {
+    margin-bottom: 20px;
   }
 
   .reader__header {
