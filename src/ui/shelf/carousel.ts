@@ -22,6 +22,8 @@ interface Callbacks {
   onActive: (index: number, dir: number) => void;
   onOpen: (index: number) => void;
   onCursor: (state: CursorState) => void;
+  /** Whether the shelf wraps round endlessly (only when there are more books than fit). */
+  onLoop: (loop: boolean) => void;
 }
 
 interface Tape {
@@ -43,8 +45,6 @@ interface Tape {
   appear: number;
 }
 
-/** Below this many books the shelf is finite: looping one or two books looks odd. */
-export const LOOP_MIN = 5;
 const COPIES = 3;
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -149,7 +149,7 @@ export class Carousel {
     const targetId = prevN ? prev[mod(Math.round(this.T), prevN)]?.id : undefined;
     this.items = items;
     const N = items.length;
-    const loop = N >= LOOP_MIN;
+    const loop = this.wantsLoop(N);
     const copies = loop ? COPIES : 1;
 
     // one tape per book per copy; reuse elements by key so images and lifts persist
@@ -187,6 +187,7 @@ export class Carousel {
         return i >= 0 ? i : clamp(Math.round(this.T), 0, Math.max(0, N - 1));
       };
       const frac = this.s - Math.round(this.s);
+      if (loop !== this.loop) this.cb.onLoop(loop);
       this.loop = loop;
       this.T = base + at(targetId);
       this.s = base + at(frontId) + frac;
@@ -288,6 +289,14 @@ export class Carousel {
     if (face.style.backgroundImage !== v) face.style.backgroundImage = v;
   }
 
+  /**
+   * The shelf only wraps round when its books more than fill the slab; otherwise the
+   * same book would show up on both sides at once.
+   */
+  private wantsLoop(N: number) {
+    return N * (this.ws + this.gap) > this.W + this.d + 2 * (this.ws + this.gap);
+  }
+
   private measure() {
     this.H = this.root.clientHeight || 260;
     this.W = this.root.clientWidth || 800;
@@ -297,6 +306,8 @@ export class Carousel {
     this.gap = this.H * 0.03;
     this.root.style.setProperty('--ws', `${this.ws}px`);
     this.root.style.setProperty('--d', `${this.d}px`);
+    // a resize can change whether the books fill the slab
+    if (this.items.length && this.wantsLoop(this.items.length) !== this.loop) this.setBooks(this.items);
   }
 
   /** Relative index of a virtual tape to a scroll position, wrapped into the loop. */

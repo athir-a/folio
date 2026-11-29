@@ -34,18 +34,18 @@ interface Palette {
   accent: string;
 }
 
-/** The book's cover colour, kept rich enough to read as a coloured box. */
+/** The book's cover colour, toned down to a soft, slightly muted cloth. */
 function paletteFor(book: BookRecord): Palette {
   const [r, g, b] = hexToRgb(book.color);
   const hsl = rgbToHsl(r, g, b);
-  const s = hsl.s < 0.08 ? hsl.s : Math.min(0.75, Math.max(0.35, hsl.s));
-  const l = Math.min(0.62, Math.max(0.22, hsl.l));
+  const s = Math.min(0.42, Math.max(0.15, hsl.s * 0.6));
+  const l = Math.min(0.42, Math.max(0.22, hsl.l * 0.85));
   const base = hslToHex({ h: hsl.h, s, l });
   const dark = luminance(base) < 0.28;
   const text = dark ? CREAM : INK;
   const accent = hslToHex({
     h: hsl.h,
-    s: Math.min(0.85, s + 0.1),
+    s: Math.min(0.6, s + 0.05),
     l: dark ? Math.min(0.8, l + 0.25) : Math.max(0.12, l - 0.25),
   });
   return { base, text, accent };

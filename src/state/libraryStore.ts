@@ -43,6 +43,8 @@ interface LibraryState {
 }
 
 let initPromise: Promise<void> | null = null;
+/** Files being read right now, so the same PDF can't be added twice while the first copy is still binding. */
+const pending = new Set<string>();
 let toastKey = 0;
 const pageWrites = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -82,10 +84,12 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     await get().init();
 
     for (const file of pdfs) {
-      if (get().books.some((b) => b.fileName === file.name && b.fileSize === file.size)) {
+      const fileKey = `${file.name}|${file.size}`;
+      if (pending.has(fileKey) || get().books.some((b) => b.fileName === file.name && b.fileSize === file.size)) {
         get().showToast({ kind: 'info', title: 'Already on your shelf', subtitle: file.name });
         continue;
       }
+      pending.add(fileKey);
       set((s) => ({ busy: s.busy + 1 }));
       try {
         const info = await extractBookInfo(file);
@@ -111,6 +115,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
         console.error(err);
         get().showToast({ kind: 'error', title: 'Could not read that PDF', subtitle: file.name });
       } finally {
+        pending.delete(fileKey);
         set((s) => ({ busy: s.busy - 1 }));
       }
     }
