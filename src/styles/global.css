@@ -195,7 +195,9 @@ button {
   bottom: calc(var(--base) + 1.5vh - max(100vw, 900px) * 0.2435);
   width: max(100vw, 900px);
   margin-left: calc(max(100vw, 900px) / -2);
-  animation-duration: 6s;
+  /* the same sway as the banks at half the swing, and slower: the strip spans the screen, so it reads big */
+  animation-name: sway-soft;
+  animation-duration: 8s;
   animation-delay: -1.5s;
 }
 
@@ -1659,6 +1661,15 @@ button {
   }
   to {
     transform: rotate(0.6deg) skewX(-0.6deg);
+  }
+}
+
+@keyframes sway-soft {
+  from {
+    transform: rotate(-0.3deg) skewX(0.3deg);
+  }
+  to {
+    transform: rotate(0.3deg) skewX(-0.3deg);
   }
 }
 
