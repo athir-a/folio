@@ -12,7 +12,7 @@ export interface CarouselItem {
   hidden: boolean;
 }
 
-export type CursorState = "" | "spine" | "open";
+export type CursorState = '' | 'spine' | 'open';
 
 interface Callbacks {
   onActive: (index: number, dir: number) => void;
@@ -31,7 +31,7 @@ interface Node {
   drop: number | null;
 }
 
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** A short fall with two little bounces. */
@@ -73,34 +73,34 @@ export class Carousel {
     private root: HTMLElement,
     private cb: Callbacks,
   ) {
-    this.shade = document.createElement("div");
-    this.shade.className = "tape-shadows";
-    this.tape = document.createElement("div");
-    this.tape.className = "tape";
+    this.shade = document.createElement('div');
+    this.shade.className = 'tape-shadows';
+    this.tape = document.createElement('div');
+    this.tape.className = 'tape';
     root.append(this.shade, this.tape);
 
     this.ro = new ResizeObserver(() => this.measure());
     this.ro.observe(root);
     this.measure();
 
-    root.addEventListener("wheel", this.onWheel, { passive: false });
-    root.addEventListener("pointerdown", this.onDown);
-    root.addEventListener("pointermove", this.onHover);
-    root.addEventListener("pointerleave", this.onLeave);
-    window.addEventListener("pointermove", this.onTilt);
+    root.addEventListener('wheel', this.onWheel, { passive: false });
+    root.addEventListener('pointerdown', this.onDown);
+    root.addEventListener('pointermove', this.onHover);
+    root.addEventListener('pointerleave', this.onLeave);
+    window.addEventListener('pointermove', this.onTilt);
     this.loop();
   }
 
   destroy() {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
-    this.root.removeEventListener("wheel", this.onWheel);
-    this.root.removeEventListener("pointerdown", this.onDown);
-    this.root.removeEventListener("pointermove", this.onHover);
-    this.root.removeEventListener("pointerleave", this.onLeave);
-    window.removeEventListener("pointermove", this.onTilt);
-    window.removeEventListener("pointermove", this.onDragMove);
-    window.removeEventListener("pointerup", this.onUp);
+    this.root.removeEventListener('wheel', this.onWheel);
+    this.root.removeEventListener('pointerdown', this.onDown);
+    this.root.removeEventListener('pointermove', this.onHover);
+    this.root.removeEventListener('pointerleave', this.onLeave);
+    window.removeEventListener('pointermove', this.onTilt);
+    window.removeEventListener('pointermove', this.onDragMove);
+    window.removeEventListener('pointerup', this.onUp);
     this.tape.remove();
     this.shade.remove();
     this.drops.forEach((done) => done());
@@ -113,10 +113,8 @@ export class Carousel {
       const n = old.get(item.id) ?? this.make(item);
       old.delete(item.id);
       n.item = item;
-      if (item.cover && n.cover.getAttribute("src") !== item.cover)
-        n.cover.src = item.cover;
-      if (item.spine && n.spine.getAttribute("src") !== item.spine)
-        n.spine.src = item.spine;
+      if (item.cover && n.cover.getAttribute('src') !== item.cover) n.cover.src = item.cover;
+      if (item.spine && n.spine.getAttribute('src') !== item.spine) n.spine.src = item.spine;
       return n;
     });
     old.forEach((n) => {
@@ -127,9 +125,7 @@ export class Carousel {
     this.nodes.forEach((n, i) => (n.el.dataset.i = String(i)));
 
     // keep the same book in front after inserts/removals
-    const keep = prevId
-      ? this.nodes.findIndex((n) => n.item.id === prevId)
-      : -1;
+    const keep = prevId ? this.nodes.findIndex((n) => n.item.id === prevId) : -1;
     const max = Math.max(0, this.nodes.length - 1);
     if (keep >= 0) {
       const shift = keep - this.active;
@@ -178,29 +174,29 @@ export class Carousel {
   // ---------- internals ----------
 
   private make(item: CarouselItem): Node {
-    const el = document.createElement("div");
-    el.className = "bk";
+    const el = document.createElement('div');
+    el.className = 'bk';
     const face = (cls: string) => {
-      const f = document.createElement("div");
+      const f = document.createElement('div');
       f.className = `bk__face ${cls}`;
       el.append(f);
       return f;
     };
-    const cover = document.createElement("img");
-    cover.alt = "";
+    const cover = document.createElement('img');
+    cover.alt = '';
     cover.draggable = false;
-    face("bk__cover").append(cover);
-    const spine = document.createElement("img");
-    spine.alt = "";
+    face('bk__cover').append(cover);
+    const spine = document.createElement('img');
+    spine.alt = '';
     spine.draggable = false;
-    face("bk__spine").append(spine);
-    face("bk__edge");
-    face("bk__back");
-    face("bk__top");
+    face('bk__spine').append(spine);
+    face('bk__edge');
+    face('bk__back');
+    face('bk__top');
     this.tape.append(el);
 
-    const shadow = document.createElement("div");
-    shadow.className = "bk-shadow";
+    const shadow = document.createElement('div');
+    shadow.className = 'bk-shadow';
     this.shade.append(shadow);
     return { item, el, shadow, cover, spine, lift: 0, drop: null };
   }
@@ -210,8 +206,8 @@ export class Carousel {
     this.W = this.root.clientWidth || 800;
     const CW = this.H / 1.414;
     const D = this.H * 0.17;
-    this.root.style.setProperty("--bk-w", `${CW}px`);
-    this.root.style.setProperty("--bk-d", `${D}px`);
+    this.root.style.setProperty('--bk-w', `${CW}px`);
+    this.root.style.setProperty('--bk-d', `${D}px`);
   }
 
   /** Horizontal position of a book at offset d from the centre. */
@@ -280,46 +276,42 @@ export class Carousel {
       }
 
       if (!visible) {
-        n.el.style.visibility = "hidden";
-        n.shadow.style.visibility = "hidden";
+        n.el.style.visibility = 'hidden';
+        n.shadow.style.visibility = 'hidden';
         return;
       }
-      n.el.style.visibility = "";
-      n.shadow.style.visibility = "";
+      n.el.style.visibility = '';
+      n.shadow.style.visibility = '';
       n.el.style.opacity = String(fade);
       n.el.style.zIndex = String(1000 - Math.round(a * 10));
-      n.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${(-a * 4).toFixed(2)}px) rotateY(${angle.toFixed(2)}deg)`;
+      // turning pivots on the book's centre, which would swing the spine toward the camera;
+      // push it back so every book stands on the same line of the slab
+      const z = -a * 4 - turn * ((CW - D) / 2);
+      n.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateY(${angle.toFixed(2)}deg)`;
       // shade spines a little as they recede, and the cover as it turns away
-      n.el.style.setProperty(
-        "--shade",
-        (
-          Math.min(a, 4) * 0.06 +
-          (turn > 0 && turn < 1 ? turn * 0.15 : 0)
-        ).toFixed(3),
-      );
+      n.el.style.setProperty('--shade', (Math.min(a, 4) * 0.06 + (turn > 0 && turn < 1 ? turn * 0.15 : 0)).toFixed(3));
 
       // contact shadow: wide under the cover, narrow under a spine, falling to the lower left
       const foot = CW + (D - CW) * turn;
       const lifted = 1 - Math.min(1, -y / (this.H * 1.2));
-      n.shadow.style.width = `${(foot * 1.15).toFixed(1)}px`;
+      // the low sun on the right throws each shadow out to the left of the book's foot
+      const cast = this.H * 0.28;
+      n.shadow.style.width = `${(foot + cast).toFixed(1)}px`;
       n.shadow.style.opacity = (fade * shadowK * lifted).toFixed(3);
-      n.shadow.style.transform = `translate3d(${(x - foot * 0.62).toFixed(1)}px, 0, 0) scale(${(0.6 + 0.4 * shadowK * lifted).toFixed(3)})`;
+      n.shadow.style.transform = `translate3d(${(x - foot / 2 - cast).toFixed(1)}px, 0, 0) scale(${(0.6 + 0.4 * shadowK * lifted).toFixed(3)})`;
     });
 
-    const cursor: CursorState =
-      this.hover < 0 ? "" : this.hover === this.active ? "open" : "spine";
+    const cursor: CursorState = this.hover < 0 ? '' : this.hover === this.active ? 'open' : 'spine';
     if (cursor !== this.lastCursor) {
       this.lastCursor = cursor;
       this.cb.onCursor(cursor);
     }
   }
 
-  private lastCursor: CursorState = "";
+  private lastCursor: CursorState = '';
 
   private indexFrom(target: EventTarget | null): number {
-    const el = (target as HTMLElement | null)?.closest?.(
-      ".bk",
-    ) as HTMLElement | null;
+    const el = (target as HTMLElement | null)?.closest?.('.bk') as HTMLElement | null;
     return el ? Number(el.dataset.i) : -1;
   }
 
@@ -344,10 +336,7 @@ export class Carousel {
     const max = this.nodes.length - 1;
     this.T = clamp(this.T + delta / 120, -0.3, max + 0.3);
     clearTimeout(this.wheelTimer);
-    this.wheelTimer = window.setTimeout(
-      () => (this.T = clamp(Math.round(this.T), 0, max)),
-      140,
-    );
+    this.wheelTimer = window.setTimeout(() => (this.T = clamp(Math.round(this.T), 0, max)), 140);
   };
 
   private onDown = (e: PointerEvent) => {
@@ -360,8 +349,8 @@ export class Carousel {
       lx: e.clientX,
       lt: performance.now(),
     };
-    window.addEventListener("pointermove", this.onDragMove);
-    window.addEventListener("pointerup", this.onUp, { once: true });
+    window.addEventListener('pointermove', this.onDragMove);
+    window.addEventListener('pointerup', this.onUp, { once: true });
   };
 
   private onDragMove = (e: PointerEvent) => {
@@ -383,7 +372,7 @@ export class Carousel {
   };
 
   private onUp = (e: PointerEvent) => {
-    window.removeEventListener("pointermove", this.onDragMove);
+    window.removeEventListener('pointermove', this.onDragMove);
     const d = this.drag;
     this.drag = null;
     if (!d) return;

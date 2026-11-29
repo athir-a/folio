@@ -1,25 +1,25 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { BookRecord } from "../../db/libraryDb";
-import { useLibrary } from "../../state/libraryStore";
-import { SettingsButtons } from "../common/SettingsButtons";
-import { AddBookButton } from "./AddBookButton";
-import { BookSheet } from "./BookSheet";
-import { Carousel, type CursorState } from "./carousel";
-import { Cursor } from "./Cursor";
-import { fallbackCover, spineImage } from "./spineArt";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { BookRecord } from '../../db/libraryDb';
+import { useLibrary } from '../../state/libraryStore';
+import { SettingsButtons } from '../common/SettingsButtons';
+import { AddBookButton } from './AddBookButton';
+import { BookSheet } from './BookSheet';
+import { Carousel, type CursorState } from './carousel';
+import { Cursor } from './Cursor';
+import { fallbackCover, spineImage } from './spineArt';
 
 const TABS = [
-  { label: "All", from: "", to: "" },
-  { label: "A–E", from: "A", to: "E" },
-  { label: "F–J", from: "F", to: "J" },
-  { label: "K–O", from: "K", to: "O" },
-  { label: "P–T", from: "P", to: "T" },
-  { label: "U–Z", from: "U", to: "Z" },
+  { label: 'All', from: '', to: '' },
+  { label: 'A–E', from: 'A', to: 'E' },
+  { label: 'F–J', from: 'F', to: 'J' },
+  { label: 'K–O', from: 'K', to: 'O' },
+  { label: 'P–T', from: 'P', to: 'T' },
+  { label: 'U–Z', from: 'U', to: 'Z' },
 ];
 
 const initial = (b: BookRecord) => {
   const c = b.title.trim().charAt(0).toUpperCase();
-  return c >= "A" && c <= "Z" ? c : "";
+  return c >= 'A' && c <= 'Z' ? c : '';
 };
 
 function tabFor(b: BookRecord | undefined) {
@@ -30,10 +30,8 @@ function tabFor(b: BookRecord | undefined) {
 }
 
 function progressLine(b: BookRecord) {
-  const pages = `${b.pageCount} ${b.pageCount === 1 ? "page" : "pages"}`;
-  return b.lastPage > 1
-    ? `${pages} · page ${b.lastPage}`
-    : `${pages} · not started`;
+  const pages = `${b.pageCount} ${b.pageCount === 1 ? 'page' : 'pages'}`;
+  return b.lastPage > 1 ? `${pages} · page ${b.lastPage}` : `${pages} · not started`;
 }
 
 export function Library() {
@@ -46,10 +44,7 @@ export function Library() {
   const finishEnter = useLibrary((s) => s.finishEnter);
 
   const books = useMemo(
-    () =>
-      [...rawBooks].sort((a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
-      ),
+    () => [...rawBooks].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })),
     [rawBooks],
   );
 
@@ -61,7 +56,7 @@ export function Library() {
   const carousel = useRef<Carousel | null>(null);
   const [active, setActive] = useState(0);
   const [dir, setDir] = useState(1);
-  const [cursor, setCursor] = useState<CursorState>("");
+  const [cursor, setCursor] = useState<CursorState>('');
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   const [spines, setSpines] = useState<Record<string, string>>({});
   const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
@@ -89,14 +84,9 @@ export function Library() {
   useEffect(() => {
     let live = true;
     for (const b of books) {
-      if (!spines[b.id])
-        void spineImage(b).then(
-          (url) => live && setSpines((s) => ({ ...s, [b.id]: url })),
-        );
+      if (!spines[b.id]) void spineImage(b).then((url) => live && setSpines((s) => ({ ...s, [b.id]: url })));
       if (!coverUrls[b.id] && !fallbacks[b.id])
-        void fallbackCover(b).then(
-          (url) => live && setFallbacks((s) => ({ ...s, [b.id]: url })),
-        );
+        void fallbackCover(b).then((url) => live && setFallbacks((s) => ({ ...s, [b.id]: url })));
     }
     return () => {
       live = false;
@@ -146,16 +136,15 @@ export function Library() {
     const onKey = (e: KeyboardEvent) => {
       if (reading || sheetFor) return;
       const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable]")) return;
-      if (e.key === "ArrowRight") carousel.current?.step(1);
-      else if (e.key === "ArrowLeft") carousel.current?.step(-1);
-      else if (e.key === "Enter" && books[active] && !t.closest("button"))
-        setSheetFor(books[active].id);
+      if (t.closest('input, textarea, [contenteditable]')) return;
+      if (e.key === 'ArrowRight') carousel.current?.step(1);
+      else if (e.key === 'ArrowLeft') carousel.current?.step(-1);
+      else if (e.key === 'Enter' && books[active] && !t.closest('button')) setSheetFor(books[active].id);
       else return;
       e.preventDefault();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [reading, sheetFor, books, active]);
 
   // ---------- tabs ----------
@@ -169,15 +158,13 @@ export function Library() {
       if (el) setInd({ x: el.offsetLeft, w: el.offsetWidth });
     };
     place();
-    addEventListener("resize", place);
-    return () => removeEventListener("resize", place);
+    addEventListener('resize', place);
+    return () => removeEventListener('resize', place);
   }, [tab, loaded]);
 
   const jump = (i: number) => {
     const t = TABS[i];
-    const index = t.from
-      ? books.findIndex((b) => initial(b) >= t.from && initial(b) <= t.to)
-      : 0;
+    const index = t.from ? books.findIndex((b) => initial(b) >= t.from && initial(b) <= t.to) : 0;
     if (index >= 0) carousel.current?.goTo(index);
   };
 
@@ -185,7 +172,7 @@ export function Library() {
   const sheetBook = books.find((b) => b.id === sheetFor);
 
   return (
-    <div className={`library ${reading ? "library--hidden" : ""}`}>
+    <div className={`library ${reading ? 'library--hidden' : ''}`}>
       <header className="topbar">
         <AddBookButton />
         <div className="brand">
@@ -198,16 +185,14 @@ export function Library() {
       {books.length > 0 && (
         <nav className="tabs glass" aria-label="Browse by title">
           {TABS.map((t, i) => {
-            const has =
-              !t.from ||
-              books.some((b) => initial(b) >= t.from && initial(b) <= t.to);
+            const has = !t.from || books.some((b) => initial(b) >= t.from && initial(b) <= t.to);
             return (
               <button
                 key={t.label}
                 ref={(el) => {
                   tabRefs.current[i] = el;
                 }}
-                className={`tabs__tab ${i === tab ? "is-on" : ""}`}
+                className={`tabs__tab ${i === tab ? 'is-on' : ''}`}
                 disabled={!has}
                 onClick={() => jump(i)}
               >
@@ -215,37 +200,31 @@ export function Library() {
               </button>
             );
           })}
-          <span
-            className="tabs__ind"
-            style={{ transform: `translateX(${ind.x}px)`, width: ind.w }}
-          />
+          <span className="tabs__ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} />
         </nav>
       )}
 
       {activeBook && !empty && (
         <div className="caption" aria-live="polite">
           <div className="caption__line caption__line--title">
-            <span
-              key={activeBook.id}
-              className={`swap swap--${dir > 0 ? "next" : "prev"}`}
-            >
+            <span key={activeBook.id} className={`swap swap--${dir > 0 ? 'next' : 'prev'}`}>
               {activeBook.title}
             </span>
           </div>
           <div className="caption__line caption__line--author">
             <span
               key={activeBook.id}
-              className={`swap swap--${dir > 0 ? "next" : "prev"}`}
-              style={{ animationDelay: "50ms" }}
+              className={`swap swap--${dir > 0 ? 'next' : 'prev'}`}
+              style={{ animationDelay: '50ms' }}
             >
-              {activeBook.author || "Unknown author"}
+              {activeBook.author || 'Unknown author'}
             </span>
           </div>
           <div className="caption__line caption__line--meta">
             <span
               key={activeBook.id}
-              className={`swap swap--${dir > 0 ? "next" : "prev"}`}
-              style={{ animationDelay: "100ms" }}
+              className={`swap swap--${dir > 0 ? 'next' : 'prev'}`}
+              style={{ animationDelay: '100ms' }}
             >
               {progressLine(activeBook)}
             </span>
@@ -253,12 +232,7 @@ export function Library() {
         </div>
       )}
 
-      <div
-        ref={stage}
-        className="stage"
-        aria-label="Your books"
-        role="listbox"
-      />
+      <div ref={stage} className="stage" aria-label="Your books" role="listbox" />
 
       {books.length > 1 && (
         <>
@@ -284,9 +258,7 @@ export function Library() {
       {empty && (
         <div className="empty glass">
           <p className="empty__title">An empty slab, waiting for stories</p>
-          <p className="empty__sub">
-            Add a PDF and it will settle here as a book.
-          </p>
+          <p className="empty__sub">Add a PDF and it will settle here as a book.</p>
           <AddBookButton />
         </div>
       )}
@@ -305,7 +277,7 @@ export function Library() {
         />
       )}
 
-      <Cursor state={sheetFor || reading ? "" : cursor} />
+      <Cursor state={sheetFor || reading ? '' : cursor} />
     </div>
   );
 }

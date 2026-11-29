@@ -1,5 +1,5 @@
-import type { BookRecord } from "../../db/libraryDb";
-import { hexToRgb, rgbToHex, rgbToHsl, hslToHex } from "../../lib/color";
+import type { BookRecord } from '../../db/libraryDb';
+import { hexToRgb, rgbToHex, rgbToHsl, hslToHex } from '../../lib/color';
 
 /**
  * Procedural book art, drawn on a canvas so every PDF gets a cloth spine that
@@ -25,14 +25,14 @@ export function clothColor(hex: string): {
   const base = hslToHex({ h: hsl.h, s, l });
   const dark = hslToHex({ h: hsl.h, s, l: l * 0.62 });
   const light = hslToHex({ h: hsl.h, s: s * 0.8, l: Math.min(0.7, l + 0.16) });
-  return { base, dark, light, ink: "#f6ead6" };
+  return { base, dark, light, ink: '#f6ead6' };
 }
 
 function canvas(w: number, h: number) {
-  const c = document.createElement("canvas");
+  const c = document.createElement('canvas');
   c.width = w * DPR;
   c.height = h * DPR;
-  const ctx = c.getContext("2d")!;
+  const ctx = c.getContext('2d')!;
   ctx.scale(DPR, DPR);
   return { c, ctx };
 }
@@ -41,21 +41,15 @@ function canvas(w: number, h: number) {
 function weave(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.save();
   ctx.globalAlpha = 0.06;
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = '#000';
   for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
   ctx.globalAlpha = 0.04;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = '#fff';
   for (let x = 0; x < w; x += 3) ctx.fillRect(x, 0, 1, h);
   ctx.restore();
 }
 
-function fitText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  max: number,
-  size: number,
-  font: (s: number) => string,
-) {
+function fitText(ctx: CanvasRenderingContext2D, text: string, max: number, size: number, font: (s: number) => string) {
   let s = size;
   ctx.font = font(s);
   while (s > 10 && ctx.measureText(text).width > max) {
@@ -64,9 +58,8 @@ function fitText(
   }
   if (ctx.measureText(text).width <= max) return text;
   let t = text;
-  while (t.length > 1 && ctx.measureText(t + "…").width > max)
-    t = t.slice(0, -1);
-  return t.trimEnd() + "…";
+  while (t.length > 1 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
 }
 
 export async function spineImage(book: BookRecord): Promise<string> {
@@ -82,34 +75,27 @@ export async function spineImage(book: BookRecord): Promise<string> {
   ctx.fillStyle = col.base;
   ctx.fillRect(0, 0, SPINE_W, SPINE_H);
   const round = ctx.createLinearGradient(0, 0, SPINE_W, 0);
-  round.addColorStop(0, "rgba(0,0,0,.38)");
-  round.addColorStop(0.22, "rgba(255,255,255,.06)");
-  round.addColorStop(0.55, "rgba(255,255,255,.12)");
-  round.addColorStop(1, "rgba(0,0,0,.42)");
+  round.addColorStop(0, 'rgba(0,0,0,.38)');
+  round.addColorStop(0.22, 'rgba(255,255,255,.06)');
+  round.addColorStop(0.55, 'rgba(255,255,255,.12)');
+  round.addColorStop(1, 'rgba(0,0,0,.42)');
   ctx.fillStyle = round;
   ctx.fillRect(0, 0, SPINE_W, SPINE_H);
   weave(ctx, SPINE_W, SPINE_H);
 
   // gilt bands near head and tail
-  const gilt = "#d9b26a";
+  const gilt = '#d9b26a';
   ctx.fillStyle = gilt;
-  for (const y of [54, 62, SPINE_H - 66, SPINE_H - 58])
-    ctx.fillRect(14, y, SPINE_W - 28, y % 2 ? 2 : 3);
+  for (const y of [54, 62, SPINE_H - 66, SPINE_H - 58]) ctx.fillRect(14, y, SPINE_W - 28, y % 2 ? 2 : 3);
 
   // title, set vertically
   ctx.save();
   ctx.translate(SPINE_W / 2 + 6, SPINE_H / 2);
   ctx.rotate(Math.PI / 2);
   ctx.fillStyle = col.ink;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const title = fitText(
-    ctx,
-    book.title,
-    SPINE_H - 260,
-    46,
-    (s) => `400 ${s}px Newsreader, Georgia, serif`,
-  );
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const title = fitText(ctx, book.title, SPINE_H - 260, 46, (s) => `400 ${s}px Newsreader, Georgia, serif`);
   ctx.fillText(title, -40, 0);
   ctx.restore();
 
@@ -119,8 +105,8 @@ export async function spineImage(book: BookRecord): Promise<string> {
     ctx.translate(SPINE_W / 2, 130);
     ctx.rotate(Math.PI / 2);
     ctx.fillStyle = gilt;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     const author = fitText(
       ctx,
       book.author.toUpperCase(),
@@ -135,10 +121,10 @@ export async function spineImage(book: BookRecord): Promise<string> {
   // page count at the foot
   ctx.fillStyle = gilt;
   ctx.font = '600 17px "Inter Tight", Arial, sans-serif';
-  ctx.textAlign = "center";
+  ctx.textAlign = 'center';
   ctx.fillText(String(book.pageCount), SPINE_W / 2, SPINE_H - 22);
 
-  const url = c.toDataURL("image/png");
+  const url = c.toDataURL('image/png');
   cache.set(key, url);
   return url;
 }
@@ -157,17 +143,17 @@ export async function fallbackCover(book: BookRecord): Promise<string> {
   ctx.fillStyle = col.base;
   ctx.fillRect(0, 0, W, H);
   weave(ctx, W, H);
-  ctx.strokeStyle = "#d9b26a";
+  ctx.strokeStyle = '#d9b26a';
   ctx.lineWidth = 2;
   ctx.strokeRect(26, 26, W - 52, H - 52);
   ctx.fillStyle = col.ink;
-  ctx.textAlign = "center";
+  ctx.textAlign = 'center';
 
   // wrap the title over up to four lines
-  ctx.font = "400 40px Newsreader, Georgia, serif";
+  ctx.font = '400 40px Newsreader, Georgia, serif';
   const words = book.title.split(/\s+/);
   const lines: string[] = [];
-  let line = "";
+  let line = '';
   for (const w of words) {
     const next = line ? `${line} ${w}` : w;
     if (ctx.measureText(next).width > W - 110 && line) {
@@ -179,11 +165,11 @@ export async function fallbackCover(book: BookRecord): Promise<string> {
   lines.slice(0, 4).forEach((l, i) => ctx.fillText(l, W / 2, 200 + i * 50));
 
   if (book.author) {
-    ctx.fillStyle = "#d9b26a";
+    ctx.fillStyle = '#d9b26a';
     ctx.font = '600 16px "Inter Tight", Arial, sans-serif';
     ctx.fillText(book.author.toUpperCase(), W / 2, H - 80);
   }
-  const url = c.toDataURL("image/png");
+  const url = c.toDataURL('image/png');
   cache.set(key, url);
   return url;
 }

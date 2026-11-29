@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { mulberry32 } from "../../lib/random";
+import { useEffect, useRef, useState } from 'react';
+import { mulberry32 } from '../../lib/random';
 
 const rand = mulberry32(20261129);
 const DUST = Array.from({ length: 14 }, () => ({
@@ -23,37 +23,16 @@ const SEEDS = Array.from({ length: 7 }, (_, i) => ({
 function Seed({ size }: { size: number }) {
   const rays = 22;
   return (
-    <svg
-      className="seed__svg"
-      width={size}
-      height={size * 1.4}
-      viewBox="-20 -20 40 56"
-      aria-hidden="true"
-    >
+    <svg className="seed__svg" width={size} height={size * 1.4} viewBox="-20 -20 40 56" aria-hidden="true">
       <g stroke="rgba(255,250,240,.9)" strokeWidth="0.55" strokeLinecap="round">
         {Array.from({ length: rays }, (_, i) => {
           // a shallow umbrella: rays fan upward from the top of the beak
           const a = Math.PI + (i / (rays - 1)) * Math.PI;
           const len = 15 + ((i * 7) % 4);
-          return (
-            <line
-              key={i}
-              x1="0"
-              y1="0"
-              x2={Math.cos(a) * len}
-              y2={Math.sin(a) * len * 0.55 - 2}
-            />
-          );
+          return <line key={i} x1="0" y1="0" x2={Math.cos(a) * len} y2={Math.sin(a) * len * 0.55 - 2} />;
         })}
       </g>
-      <line
-        x1="0"
-        y1="0"
-        x2="0"
-        y2="26"
-        stroke="rgba(255,245,230,.85)"
-        strokeWidth="0.7"
-      />
+      <line x1="0" y1="0" x2="0" y2="26" stroke="rgba(255,245,230,.85)" strokeWidth="0.7" />
       <ellipse cx="0" cy="30" rx="1.3" ry="4" fill="#b98a52" />
     </svg>
   );
@@ -75,7 +54,7 @@ export function Scene({ paused }: { paused: boolean }) {
       <img className="scene__photo" src="/scene/ref.webp" alt="" />
       <video
         ref={video}
-        className={`scene__video ${videoReady ? "is-ready" : ""}`}
+        className={`scene__video ${videoReady ? 'is-ready' : ''}`}
         autoPlay
         muted
         loop
@@ -87,11 +66,7 @@ export function Scene({ paused }: { paused: boolean }) {
         <source src="/scene/vid.mp4" type="video/mp4" />
       </video>
       <div className="scene__warmth" />
-      <svg
-        className="scene__dust"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-      >
+      <svg className="scene__dust" viewBox="0 0 100 100" preserveAspectRatio="none">
         {DUST.map((d, i) => (
           <circle
             key={i}
@@ -118,14 +93,8 @@ export function Scene({ paused }: { paused: boolean }) {
               animationDelay: `${s.delay}s`,
             }}
           >
-            <div
-              className="seed__bob"
-              style={{ animationDuration: `${s.bob}s` }}
-            >
-              <div
-                className="seed__spin"
-                style={{ animationDuration: `${s.spin}s` }}
-              >
+            <div className="seed__bob" style={{ animationDuration: `${s.bob}s` }}>
+              <div className="seed__spin" style={{ animationDuration: `${s.spin}s` }}>
                 <Seed size={s.size} />
               </div>
             </div>
@@ -142,16 +111,8 @@ export function SceneFront() {
   return (
     <div className="scene scene--front" aria-hidden="true">
       <img className="grass grass--left" src="/scene/grass-left.webp" alt="" />
-      <img
-        className="grass grass--right"
-        src="/scene/grass-right.webp"
-        alt=""
-      />
-      <img
-        className="grass grass--front"
-        src="/scene/grass-front.webp"
-        alt=""
-      />
+      <img className="grass grass--right" src="/scene/grass-right.webp" alt="" />
+      <img className="grass grass--front" src="/scene/grass-front.webp" alt="" />
     </div>
   );
 }
