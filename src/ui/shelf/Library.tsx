@@ -4,9 +4,9 @@ import { useLibrary } from '../../state/libraryStore';
 import { SettingsButtons } from '../common/SettingsButtons';
 import { AddBookButton } from './AddBookButton';
 import { BookSheet } from './BookSheet';
-import { Carousel, type CursorState } from './carousel';
+import { Carousel, LOOP_MIN, type CursorState } from './carousel';
 import { Cursor } from './Cursor';
-import { fallbackCover, spineImage } from './spineArt';
+import { coverImage, spineImage } from './spineArt';
 
 const TABS = [
   { label: 'All', from: '', to: '' },
@@ -58,8 +58,8 @@ export function Library() {
   const [dir, setDir] = useState(1);
   const [cursor, setCursor] = useState<CursorState>('');
   const [sheetFor, setSheetFor] = useState<string | null>(null);
-  const [spines, setSpines] = useState<Record<string, string>>({});
-  const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
+  /** Box art per book, and which first-page render it was drawn from. */
+  const [art, setArt] = useState<Record<string, { spine: string; cover: string; src: string }>>({});
   const [dropping, setDropping] = useState<string | null>(null);
 
   // ---------- carousel lifecycle ----------
@@ -84,25 +84,27 @@ export function Library() {
   useEffect(() => {
     let live = true;
     for (const b of books) {
-      if (!spines[b.id]) void spineImage(b).then((url) => live && setSpines((s) => ({ ...s, [b.id]: url })));
-      if (!coverUrls[b.id] && !fallbacks[b.id])
-        void fallbackCover(b).then((url) => live && setFallbacks((s) => ({ ...s, [b.id]: url })));
+      const src = coverUrls[b.id] ?? '';
+      if (art[b.id]?.src === src) continue;
+      void Promise.all([spineImage(b, src || undefined), coverImage(b, src || undefined)]).then(
+        ([spine, cover]) => live && setArt((a) => ({ ...a, [b.id]: { spine, cover, src } })),
+      );
     }
     return () => {
       live = false;
     };
-  }, [books, coverUrls, spines, fallbacks]);
+  }, [books, coverUrls, art]);
 
   useEffect(() => {
     carousel.current?.setBooks(
       books.map((b) => ({
         id: b.id,
-        spine: spines[b.id] ?? null,
-        cover: coverUrls[b.id] ?? fallbacks[b.id] ?? null,
+        spine: art[b.id]?.spine ?? null,
+        cover: art[b.id]?.cover ?? null,
         hidden: !!entering[b.id] && dropping !== b.id,
       })),
     );
-  }, [books, spines, coverUrls, fallbacks, entering, dropping, loaded]);
+  }, [books, art, entering, dropping, loaded]);
 
   // ---------- new books drop onto the slab, one at a time ----------
   // a ref guards the queue, so re-renders mid-drop never cancel the pending fall
@@ -125,6 +127,11 @@ export function Library() {
       });
     }, 520);
   }, [books, entering, dropping, land, finishEnter]);
+
+  // ---------- the sheet stops the cover tilting and the shelf from moving ----------
+  useEffect(() => {
+    carousel.current?.setSheetOpen(!!sheetFor);
+  }, [sheetFor]);
 
   // ---------- pause the frame loop while reading ----------
   useEffect(() => {
@@ -240,7 +247,7 @@ export function Library() {
             className="arrow arrow--prev glass"
             aria-label="Previous book"
             onClick={() => carousel.current?.step(-1)}
-            disabled={active === 0}
+            disabled={books.length < LOOP_MIN && active === 0}
           >
             ←
           </button>
@@ -248,7 +255,7 @@ export function Library() {
             className="arrow arrow--next glass"
             aria-label="Next book"
             onClick={() => carousel.current?.step(1)}
-            disabled={active === books.length - 1}
+            disabled={books.length < LOOP_MIN && active === books.length - 1}
           >
             →
           </button>
@@ -271,7 +278,7 @@ export function Library() {
       {sheetBook && (
         <BookSheet
           book={sheetBook}
-          cover={coverUrls[sheetBook.id] ?? fallbacks[sheetBook.id]}
+          cover={art[sheetBook.id]?.cover}
           from={() => carousel.current?.coverRect() ?? null}
           onClose={() => setSheetFor(null)}
         />

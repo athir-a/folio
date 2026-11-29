@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BookRecord } from '../../db/libraryDb';
 import { useLibrary } from '../../state/libraryStore';
 
 interface Props {
   book: BookRecord;
+  /** The book's box-cover art, shown as the poster. */
   cover?: string;
   /** Where the book's cover sits on screen, so the sheet can grow out of it. */
   from: () => DOMRect | null;
@@ -11,74 +12,115 @@ interface Props {
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const EASE = 'cubic-bezier(.22,.9,.24,1)';
+const SHEET_EASE = 'cubic-bezier(.76,0,.18,1)';
+const TEXT_EASE = 'cubic-bezier(.2,.8,.2,1)';
+const TILT = 'rotate(-4.5deg)';
+
+/** Ink blots that spread to reveal the poster: centre and delay (ms). */
+const BLOBS: [number, number, number][] = [
+  [150, 330, 0],
+  [340, 600, 120],
+  [250, 120, 220],
+  [90, 760, 300],
+  [400, 250, 360],
+  [260, 860, 420],
+  [230, 470, 180],
+];
 
 function dateLabel(ms: number) {
-  return new Date(ms).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** Details for one book: grows out of its cover, with an ink-blot reveal of the art. */
+/** The clip that matches the cover's rectangle on screen. */
+function insetFor(r: DOMRect | null) {
+  if (!r) return 'inset(50% 50% 50% 50% round 3px)';
+  const top = Math.max(0, r.top);
+  const left = Math.max(0, r.left);
+  const right = Math.max(0, innerWidth - r.right);
+  const bottom = Math.max(0, innerHeight - r.bottom);
+  return `inset(${top}px ${right}px ${bottom}px ${left}px round 3px)`;
+}
+
+/**
+ * Details for one book. The sheet grows out of the turned cover, straightening from
+ * its tilt; each line of text rises out of its own mask, and the poster bleeds in
+ * like ink blots spreading on paper.
+ */
 export function BookSheet({ book, cover, from, onClose }: Props) {
-  const card = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const blobs = useRef<(SVGCircleElement | null)[]>([]);
+  const closing = useRef(false);
   const openBook = useLibrary((s) => s.openBook);
   const removeBook = useLibrary((s) => s.removeBook);
-  const [closing, setClosing] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const uid = useId().replace(/:/g, '');
 
   const pct = Math.round(((book.lastPage - 1) / Math.max(1, book.pageCount - 1)) * 100);
   const started = book.lastPage > 1;
 
-  /** FLIP transform that maps the card onto the cover rectangle. */
-  const fromTransform = () => {
-    const r = from();
-    const el = card.current;
-    if (!r || !el) return null;
-    const c = el.getBoundingClientRect();
-    const sx = r.width / c.width;
-    const sy = r.height / c.height;
-    return `translate(${r.left - c.left}px, ${r.top - c.top}px) scale(${sx}, ${sy})`;
-  };
-
+  // ---------- open: sheet grows from the cover, text rises, ink spreads ----------
   useLayoutEffect(() => {
-    const el = card.current;
-    if (!el || reduced()) return;
-    const t = fromTransform();
-    if (!t) return;
-    el.animate(
+    const el = sheet.current;
+    if (!el) return;
+    const instant = reduced();
+    const r = from();
+    if (r) el.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
+    const grow = el.animate(
       [
-        { transform: t, opacity: 0.4, borderRadius: '4px' },
-        { transform: 'none', opacity: 1, borderRadius: '22px' },
+        { clipPath: insetFor(r), transform: TILT },
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', transform: 'rotate(0deg)' },
       ],
-      { duration: 560, easing: EASE },
+      { duration: instant ? 1 : 1050, easing: SHEET_EASE, fill: 'both' },
     );
+    // the end state is "no clip, no rotation"; dropping it lets the card's frosted glass
+    // blur the scene again (a clip on an ancestor would cut the blur off from it)
+    grow.onfinish = () => grow.cancel();
+    el.querySelectorAll<HTMLElement>('.m__in').forEach((line, i) =>
+      line.animate([{ transform: 'translateY(110%)' }, { transform: 'translateY(0)' }], {
+        duration: instant ? 1 : 900,
+        delay: instant ? 0 : 620 + i * 75,
+        easing: TEXT_EASE,
+        fill: 'both',
+      }),
+    );
+
+    // the ink: each blot grows 0 -> 720 over 1250ms after its own delay, from 520ms in
+    const start = performance.now() - (instant ? 5000 : 0);
+    let raf = 0;
+    const tick = (now: number) => {
+      const t = now - start - 520;
+      BLOBS.forEach(([, , delay], i) => {
+        const p = Math.min(1, Math.max(0, (t - delay) / 1250));
+        blobs.current[i]?.setAttribute('r', String(720 * (1 - (1 - p) ** 3)));
+      });
+      if (now - start < 2400 + 520) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ---------- close: the sheet shrinks back into the cover ----------
   const close = (after?: () => void) => {
-    if (closing) return;
-    const el = card.current;
-    const t = fromTransform();
-    if (!el || !t || reduced()) {
-      onClose();
-      after?.();
-      return;
-    }
-    setClosing(true);
-    const anim = el.animate(
-      [
-        { transform: 'none', opacity: 1 },
-        { transform: t, opacity: 0 },
-      ],
-      { duration: 380, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' },
-    );
-    anim.onfinish = () => {
+    const el = sheet.current;
+    if (closing.current) return;
+    closing.current = true;
+    const done = () => {
+      el?.getAnimations({ subtree: true }).forEach((a) => a.cancel());
       onClose();
       after?.();
     };
+    if (!el || reduced()) return done();
+    const r = from();
+    if (r) el.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
+    const anim = el.animate(
+      [
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', transform: 'rotate(0deg)' },
+        { clipPath: insetFor(r), transform: TILT },
+      ],
+      { duration: 850, easing: SHEET_EASE, fill: 'forwards' },
+    );
+    anim.onfinish = done;
   };
 
   useEffect(() => {
@@ -95,38 +137,75 @@ export function BookSheet({ book, cover, from, onClose }: Props) {
   };
 
   return (
-    <div className={`sheet ${closing ? 'sheet--closing' : ''}`} role="dialog" aria-modal="true" aria-label={book.title}>
+    <div ref={sheet} className="sheet" role="dialog" aria-modal="true" aria-label={book.title}>
       <div className="sheet__backdrop" onClick={() => close()} />
-      <div ref={card} className="sheet__card glass">
+      <div className="sheet__card glass">
         <div className="sheet__art">
-          {cover ? <img className="sheet__cover ink" src={cover} alt="" /> : <div className="sheet__cover ink" />}
+          <svg className="sheet__poster" viewBox="0 0 474 900" aria-hidden="true">
+            <defs>
+              <filter id={`ink-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves={3} seed={7} />
+                <feDisplacementMap in="SourceGraphic" scale={120} xChannelSelector="R" yChannelSelector="G" />
+              </filter>
+              <mask id={`mask-${uid}`} maskUnits="userSpaceOnUse" x={-200} y={-200} width={874} height={1300}>
+                <g filter={`url(#ink-${uid})`}>
+                  {BLOBS.map(([cx, cy], i) => (
+                    <circle
+                      key={i}
+                      ref={(c) => {
+                        blobs.current[i] = c;
+                      }}
+                      cx={cx}
+                      cy={cy}
+                      r={0}
+                      fill="#fff"
+                    />
+                  ))}
+                </g>
+              </mask>
+              <clipPath id={`clip-${uid}`}>
+                <rect width={474} height={900} />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#clip-${uid})`}>
+              <g mask={`url(#mask-${uid})`}>
+                {cover && <image href={cover} width={474} height={900} preserveAspectRatio="none" />}
+              </g>
+            </g>
+          </svg>
         </div>
         <div className="sheet__info">
-          <p className="dl lbl" style={{ ['--i' as string]: 0 }}>
-            {book.author || 'Unknown author'}
-          </p>
-          <h2 className="dl sheet__title" style={{ ['--i' as string]: 1 }}>
-            {book.title}
-          </h2>
-          <p className="dl sheet__meta" style={{ ['--i' as string]: 2 }}>
-            {book.pageCount} pages · added {dateLabel(book.addedAt)} · {pct}% read
-          </p>
-          <div className="dl sheet__bar" style={{ ['--i' as string]: 3 }}>
-            <div style={{ width: `${pct}%` }} />
+          <div className="m lbl">
+            <div className="m__in">{book.author || 'Unknown author'}</div>
           </div>
-          <div className="dl sheet__actions" style={{ ['--i' as string]: 4 }}>
-            <button className="btn btn--primary" onClick={read} autoFocus>
-              {started ? `Continue from page ${book.lastPage}` : 'Read'}
-            </button>
-            {confirm ? (
-              <button className="btn btn--danger" onClick={() => close(() => void removeBook(book.id))}>
-                Yes, remove it
+          <h2 className="m sheet__title">
+            <div className="m__in">{book.title}</div>
+          </h2>
+          <div className="m sheet__meta">
+            <div className="m__in">
+              {book.pageCount} pages · added {dateLabel(book.addedAt)} · {pct}% read
+            </div>
+          </div>
+          <div className="m sheet__barwrap">
+            <div className="m__in sheet__bar">
+              <div style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+          <div className="m m--pad">
+            <div className="m__in sheet__actions">
+              <button className="btn btn--primary" onClick={read} autoFocus>
+                {started ? `Continue from page ${book.lastPage}` : 'Read'}
               </button>
-            ) : (
-              <button className="btn btn--ghost" onClick={() => setConfirm(true)}>
-                Remove from shelf
-              </button>
-            )}
+              {confirm ? (
+                <button className="btn btn--danger" onClick={() => close(() => void removeBook(book.id))}>
+                  Yes, remove it
+                </button>
+              ) : (
+                <button className="btn btn--ghost" onClick={() => setConfirm(true)}>
+                  Remove from shelf
+                </button>
+              )}
+            </div>
           </div>
         </div>
         <button className="sheet__close" onClick={() => close()} aria-label="Close">

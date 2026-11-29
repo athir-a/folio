@@ -1,6 +1,10 @@
 /**
- * Book carousel standing on the stone slab: a row of 3D book boxes where the
- * centre book turns to show its cover and the rest show their spines.
+ * The shelf of books standing on the stone slab. Each book is a worn box standing
+ * spine out; the active one is pulled out and physically turned in 3D so its cover
+ * (the box's right-hand side) faces you, leaning -4.5deg, lifted and pushed forward.
+ *
+ * Motion follows one spring: `s` (scroll position, in tapes) chases the target `T`.
+ * With enough books the shelf is endless (three copies, wrapping far off-screen).
  * Framework-free; React feeds it books and listens to its callbacks.
  */
 
@@ -20,19 +24,35 @@ interface Callbacks {
   onCursor: (state: CursorState) => void;
 }
 
-interface Node {
-  item: CarouselItem;
+interface Tape {
+  key: string;
+  /** Index into the books list. */
+  book: number;
+  /** Virtual index along the (possibly looped) shelf. */
+  v: number;
   el: HTMLDivElement;
+  spine: HTMLDivElement;
+  cover: HTMLDivElement;
   shadow: HTMLDivElement;
-  cover: HTMLImageElement;
-  spine: HTMLImageElement;
   lift: number;
   /** 0..1 progress of the drop-in, or null when resting. */
   drop: number | null;
 }
 
+/** Below this many books the shelf is finite: looping one or two books looks odd. */
+export const LOOP_MIN = 5;
+const COPIES = 3;
+
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+/** Smooth step that lets the open cover push its neighbours apart. */
+function B(r: number) {
+  if (Math.abs(r) < 1) return (r + Math.sin(Math.PI * r) / Math.PI) / 2;
+  return Math.sign(r) * 0.5;
+}
 
 /** A short fall with two little bounces. */
 function bounce(t: number) {
@@ -45,26 +65,33 @@ function bounce(t: number) {
 }
 
 export class Carousel {
-  private nodes: Node[] = [];
+  private items: CarouselItem[] = [];
+  private tapes: Tape[] = [];
+  private loop = false;
   private s = 0;
   private T = 0;
   private active = -1;
-  private hover = -1;
+  private hoverV = -1;
   private H = 260;
+  private ws = 44;
+  private d = 137;
+  private gap = 8;
   private W = 800;
   private raf = 0;
+  private last = 0;
   private paused = false;
-  private tilt = { x: 0, y: 0, tx: 0, ty: 0 };
-  private drag: {
-    x: number;
-    T0: number;
-    moved: boolean;
-    vx: number;
-    lx: number;
-    lt: number;
-  } | null = null;
+  private sheetOpen = false;
+  private mx = -1;
+  private my = -1;
+  private tiltX = 0;
+  private tiltY = 0;
+  private onCover = false;
+  private dragging = false;
+  private drag: { x: number; T0: number; moved: boolean } | null = null;
+  private suppressClick = false;
   private wheelTimer = 0;
   private drops = new Map<string, () => void>();
+  private lastCursor: CursorState = '';
   private ro: ResizeObserver;
   private tape: HTMLDivElement;
   private shade: HTMLDivElement;
@@ -87,8 +114,9 @@ export class Carousel {
     root.addEventListener('pointerdown', this.onDown);
     root.addEventListener('pointermove', this.onHover);
     root.addEventListener('pointerleave', this.onLeave);
-    window.addEventListener('pointermove', this.onTilt);
-    this.loop();
+    root.addEventListener('click', this.onClick);
+    window.addEventListener('pointermove', this.onMove);
+    this.raf = requestAnimationFrame(this.loopFrame);
   }
 
   destroy() {
@@ -98,7 +126,8 @@ export class Carousel {
     this.root.removeEventListener('pointerdown', this.onDown);
     this.root.removeEventListener('pointermove', this.onHover);
     this.root.removeEventListener('pointerleave', this.onLeave);
-    window.removeEventListener('pointermove', this.onTilt);
+    this.root.removeEventListener('click', this.onClick);
+    window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointermove', this.onDragMove);
     window.removeEventListener('pointerup', this.onUp);
     this.tape.remove();
@@ -107,248 +136,327 @@ export class Carousel {
   }
 
   setBooks(items: CarouselItem[]) {
-    const old = new Map(this.nodes.map((n) => [n.item.id, n]));
-    const prevId = this.nodes[this.active]?.item.id;
-    this.nodes = items.map((item) => {
-      const n = old.get(item.id) ?? this.make(item);
-      old.delete(item.id);
-      n.item = item;
-      if (item.cover && n.cover.getAttribute('src') !== item.cover) n.cover.src = item.cover;
-      if (item.spine && n.spine.getAttribute('src') !== item.spine) n.spine.src = item.spine;
-      return n;
-    });
-    old.forEach((n) => {
-      n.el.remove();
-      n.shadow.remove();
-      this.drops.get(n.item.id)?.();
-    });
-    this.nodes.forEach((n, i) => (n.el.dataset.i = String(i)));
+    const prev = this.items;
+    const prevN = prev.length;
+    // the book in front now, and the one the shelf is gliding to
+    const frontId = prevN ? prev[mod(Math.round(this.s), prevN)]?.id : undefined;
+    const targetId = prevN ? prev[mod(Math.round(this.T), prevN)]?.id : undefined;
+    this.items = items;
+    const N = items.length;
+    const loop = N >= LOOP_MIN;
+    const copies = loop ? COPIES : 1;
 
-    // keep the same book in front after inserts/removals
-    const keep = prevId ? this.nodes.findIndex((n) => n.item.id === prevId) : -1;
-    const max = Math.max(0, this.nodes.length - 1);
-    if (keep >= 0) {
-      const shift = keep - this.active;
-      this.s += shift;
-      this.T += shift;
+    // one tape per book per copy; reuse elements by key so images and lifts persist
+    const old = new Map(this.tapes.map((t) => [t.key, t]));
+    const next: Tape[] = [];
+    for (let c = 0; c < copies; c++) {
+      items.forEach((item, i) => {
+        const key = `${item.id}#${c}`;
+        const t = old.get(key) ?? this.make(key);
+        old.delete(key);
+        t.book = i;
+        t.v = c * N + i;
+        t.el.dataset.v = String(t.v);
+        next.push(t);
+      });
     }
-    this.T = clamp(Math.round(this.T), 0, max);
-    this.s = clamp(this.s, -1, max + 1);
+    old.forEach((t) => {
+      t.el.remove();
+      t.shadow.remove();
+    });
+    this.tapes = next;
+    for (const t of this.tapes) {
+      this.setFace(t.spine, items[t.book].spine);
+      this.setFace(t.cover, items[t.book].cover);
+    }
+
+    // when the shelf's shape changes, re-seat it on the same book (in the middle copy when looping)
+    // when the shelf's shape changes, re-seat it on the same books (in the middle copy when
+    // looping), keeping any glide in progress so a drop-in still lands where it's headed
+    if (loop !== this.loop || N !== prevN) {
+      const base = loop ? N : 0;
+      const at = (id?: string) => {
+        const i = id ? items.findIndex((it) => it.id === id) : -1;
+        return i >= 0 ? i : clamp(Math.round(this.T), 0, Math.max(0, N - 1));
+      };
+      const frac = this.s - Math.round(this.s);
+      this.loop = loop;
+      this.T = base + at(targetId);
+      this.s = base + at(frontId) + frac;
+      // a short shelf can't glide the long way round; pick the copy nearest the front
+      if (loop) this.T = at(targetId) + N * Math.round((this.s - at(targetId)) / N);
+    }
+    // indexes may have shifted, so always re-announce the front book
     this.active = -1;
   }
 
+  /** Glides to a book by the shortest way round. */
   goTo(i: number, instant = false) {
-    this.T = clamp(i, 0, Math.max(0, this.nodes.length - 1));
+    const N = this.items.length;
+    if (!N) return;
+    if (this.loop) this.T = i + N * Math.round((this.T - i) / N);
+    else this.T = clamp(i, 0, N - 1);
     if (instant || reduced()) this.s = this.T;
   }
 
   step(dir: number) {
-    this.goTo(Math.round(this.T) + dir);
+    const N = this.items.length;
+    this.T = Math.round(this.T) + dir;
+    if (!this.loop) this.T = clamp(this.T, 0, Math.max(0, N - 1));
+  }
+
+  /** Whether the details sheet is open (it stops the cover tilting and the cursor states). */
+  setSheetOpen(open: boolean) {
+    this.sheetOpen = open;
+    if (open) this.T = Math.round(this.T);
   }
 
   /** Drops a hidden book onto the slab; resolves once it has landed. */
   drop(id: string): Promise<void> {
-    const n = this.nodes.find((x) => x.item.id === id);
-    if (!n) return Promise.resolve();
-    if (reduced()) {
-      n.drop = null;
-      n.item = { ...n.item, hidden: false };
-      return Promise.resolve();
-    }
-    n.drop = 0;
-    n.item = { ...n.item, hidden: false };
+    const book = this.items.findIndex((it) => it.id === id);
+    const t = this.tapes
+      .filter((x) => x.book === book)
+      .sort((a, b) => Math.abs(this.rel(a.v, this.T)) - Math.abs(this.rel(b.v, this.T)))[0];
+    if (!t) return Promise.resolve();
+    if (reduced()) return Promise.resolve();
+    t.drop = 0;
     return new Promise((res) => this.drops.set(id, res));
   }
 
+  /** The screen rectangle of the open book's cover. */
   coverRect(): DOMRect | null {
-    const n = this.nodes[this.active];
-    return n ? n.cover.getBoundingClientRect() : null;
+    const t = this.front();
+    return t ? t.cover.getBoundingClientRect() : null;
   }
 
   setPaused(p: boolean) {
     if (p === this.paused) return;
     this.paused = p;
-    if (!p) this.loop();
+    if (!p) {
+      this.last = 0;
+      this.raf = requestAnimationFrame(this.loopFrame);
+    }
   }
 
   // ---------- internals ----------
 
-  private make(item: CarouselItem): Node {
+  private make(key: string): Tape {
     const el = document.createElement('div');
     el.className = 'bk';
-    const face = (cls: string) => {
-      const f = document.createElement('div');
-      f.className = `bk__face ${cls}`;
-      el.append(f);
-      return f;
-    };
-    const cover = document.createElement('img');
-    cover.alt = '';
-    cover.draggable = false;
-    face('bk__cover').append(cover);
-    const spine = document.createElement('img');
-    spine.alt = '';
-    spine.draggable = false;
-    face('bk__spine').append(spine);
-    face('bk__edge');
-    face('bk__back');
-    face('bk__top');
+    const spine = document.createElement('div');
+    spine.className = 'bk__face bk__spine';
+    const cover = document.createElement('div');
+    cover.className = 'bk__face bk__cover';
+    el.append(spine, cover);
     this.tape.append(el);
-
     const shadow = document.createElement('div');
     shadow.className = 'bk-shadow';
     this.shade.append(shadow);
-    return { item, el, shadow, cover, spine, lift: 0, drop: null };
+    return { key, book: 0, v: 0, el, spine, cover, shadow, lift: 0, drop: null };
+  }
+
+  private setFace(face: HTMLDivElement, url: string | null) {
+    const v = url ? `url("${url}")` : '';
+    if (face.style.backgroundImage !== v) face.style.backgroundImage = v;
   }
 
   private measure() {
     this.H = this.root.clientHeight || 260;
     this.W = this.root.clientWidth || 800;
-    const CW = this.H / 1.414;
-    const D = this.H * 0.17;
-    this.root.style.setProperty('--bk-w', `${CW}px`);
-    this.root.style.setProperty('--bk-d', `${D}px`);
+    this.ws = (this.H * 142) / 840;
+    this.d = (this.H * 474) / 900;
+    this.gap = this.H * 0.03;
+    this.root.style.setProperty('--ws', `${this.ws}px`);
+    this.root.style.setProperty('--d', `${this.d}px`);
   }
 
-  /** Horizontal position of a book at offset d from the centre. */
-  private xAt(d: number) {
-    const CW = this.H / 1.414;
-    const D = this.H * 0.17;
-    const a = Math.abs(d);
-    const near = Math.min(a, 1) * (CW / 2 + D / 2 + D * 0.12);
-    const far = Math.max(a - 1, 0) * D * 1.06;
-    return Math.sign(d) * (near + far);
+  /** Relative index of a virtual tape to a scroll position, wrapped into the loop. */
+  private rel(v: number, at: number) {
+    if (!this.loop) return v - at;
+    const L = this.tapes.length;
+    return mod(v - at + L / 2, L) - L / 2;
   }
 
-  private loop = () => {
+  private front(): Tape | undefined {
+    let best: Tape | undefined;
+    let bestR = Infinity;
+    for (const t of this.tapes) {
+      const r = Math.abs(this.rel(t.v, this.s));
+      if (r < bestR) {
+        bestR = r;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  private loopFrame = (now: number) => {
     if (this.paused) return;
-    this.frame();
-    this.raf = requestAnimationFrame(this.loop);
+    const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 1 / 60;
+    this.last = now;
+    this.frame(dt);
+    this.raf = requestAnimationFrame(this.loopFrame);
   };
 
-  private frame() {
-    const k = reduced() ? 1 : 0.14;
-    if (!this.drag) this.s += (this.T - this.s) * k;
-    if (Math.abs(this.T - this.s) < 0.0005 && !this.drag) this.s = this.T;
+  private frame(dt: number) {
+    const N = this.items.length;
+    const instant = reduced();
 
-    const t = this.tilt;
-    t.x += (t.tx - t.x) * 0.06;
-    t.y += (t.ty - t.y) * 0.06;
-    this.tape.style.transform = `rotateX(${(-t.y * 1.2).toFixed(3)}deg) rotateY(${(t.x * 2).toFixed(3)}deg)`;
-
-    const idx = clamp(Math.round(this.s), 0, this.nodes.length - 1);
-    if (idx !== this.active && this.nodes.length) {
-      const dir = Math.sign(idx - this.active) || 1;
-      this.active = idx;
-      this.cb.onActive(idx, dir);
+    // the spring
+    const k = this.dragging ? 18 : 5.2;
+    this.s += (this.T - this.s) * (instant ? 1 : 1 - Math.exp(-k * dt));
+    if (Math.abs(this.T - this.s) < 1e-4) this.s = this.T;
+    if (this.loop && Math.abs(this.s) > 4 * N) {
+      const shift = Math.round(this.s / N) * N - N;
+      this.s -= shift;
+      this.T -= shift;
     }
 
-    const CW = this.H / 1.414;
-    const D = this.H * 0.17;
-    const edge = this.W / 2;
+    if (N) {
+      const idx = mod(Math.round(this.s), N);
+      if (idx !== this.active) {
+        this.active = idx;
+        this.cb.onActive(idx, Math.sign(this.T - this.s) || 1);
+      }
+    }
 
-    this.nodes.forEach((n, i) => {
-      const d = i - this.s;
-      const a = Math.abs(d);
-      const x = this.xAt(d);
-      const turn = Math.min(a, 1);
-      const angle = turn * 90;
+    // is the pointer over the open cover?
+    const rect = this.root.getBoundingClientRect();
+    const cx0 = rect.left + rect.width / 2;
+    const cy0 = rect.top + rect.height / 2;
+    this.onCover =
+      !this.sheetOpen &&
+      N > 0 &&
+      Math.abs(this.mx - cx0) < 0.55 * this.d &&
+      Math.abs(this.my - cy0) < 0.55 * this.H &&
+      Math.abs(this.T - this.s) < 0.3;
+    const ty = this.onCover
+      ? ((this.mx - cx0) / (0.55 * this.d)) * 9
+      : this.mx < 0
+        ? 0
+        : ((this.mx - innerWidth / 2) / innerWidth) * 5;
+    const tx = this.onCover ? (-(this.my - cy0) / (this.H / 2)) * 6 : 0;
+    const kt = instant ? 1 : 1 - Math.exp(-7 * dt);
+    this.tiltY += (ty - this.tiltY) * kt;
+    this.tiltX += (tx - this.tiltX) * kt;
+
+    const { H, ws, d, gap } = this;
+    const edge = this.W / 2;
+    const kl = instant ? 1 : 1 - Math.exp(-12 * dt);
+
+    for (const t of this.tapes) {
+      const item = this.items[t.book];
+      const r = this.rel(t.v, this.s);
+      const a = Math.abs(r);
+      const x = r * (ws + gap) + (d - ws + 1.6 * gap) * B(r);
 
       // fade out as books reach the ends of the slab, where the grass hides them
-      const fade = clamp((edge - Math.abs(x) - D * 0.2) / (D * 1.6), 0, 1);
-      const visible = !n.item.hidden && fade > 0.001;
+      const fade = clamp((edge - Math.abs(x) - ws * 0.2) / (ws * 1.6), 0, 1);
 
-      const wantLift = i === this.hover && a > 0.5 ? 1 : 0;
-      n.lift += (wantLift - n.lift) * 0.2;
-
-      let y = -n.lift * 8;
+      // advance a drop-in first, so it always finishes even if the book is off-screen
+      let dropY = 0;
       let shadowK = 1;
-      if (n.drop !== null) {
-        n.drop = Math.min(1, n.drop + 1 / 54);
-        const b = bounce(n.drop);
-        y -= (1 - b) * this.H * 1.5;
+      if (t.drop !== null) {
+        t.drop = Math.min(1, t.drop + dt / 0.9);
+        const b = bounce(t.drop);
+        dropY = -(1 - b) * H * 1.5;
         shadowK = 0.3 + 0.7 * b;
-        if (n.drop >= 1) {
-          n.drop = null;
-          this.drops.get(n.item.id)?.();
-          this.drops.delete(n.item.id);
+        if (t.drop >= 1) {
+          t.drop = null;
+          this.drops.get(item.id)?.();
+          this.drops.delete(item.id);
         }
       }
 
-      if (!visible) {
-        n.el.style.visibility = 'hidden';
-        n.shadow.style.visibility = 'hidden';
-        return;
+      const hidden = item.hidden && t.drop === null;
+      if (hidden || fade <= 0.001 || Math.abs(x) > edge + 1.5 * d) {
+        if (t.el.style.visibility !== 'hidden') {
+          t.el.style.visibility = 'hidden';
+          t.shadow.style.visibility = 'hidden';
+        }
+        continue;
       }
-      n.el.style.visibility = '';
-      n.shadow.style.visibility = '';
-      n.el.style.opacity = String(fade);
-      n.el.style.zIndex = String(1000 - Math.round(a * 10));
-      // turning pivots on the book's centre, which would swing the spine toward the camera;
-      // push it back so every book stands on the same line of the slab
-      const z = -a * 4 - turn * ((CW - D) / 2);
-      n.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateY(${angle.toFixed(2)}deg)`;
-      // shade spines a little as they recede, and the cover as it turns away
-      n.el.style.setProperty('--shade', (Math.min(a, 4) * 0.06 + (turn > 0 && turn < 1 ? turn * 0.15 : 0)).toFixed(3));
+      t.el.style.visibility = '';
+      t.shadow.style.visibility = '';
 
-      // contact shadow: wide under the cover, narrow under a spine, falling to the lower left
-      const foot = CW + (D - CW) * turn;
-      const lifted = 1 - Math.min(1, -y / (this.H * 1.2));
-      // the low sun on the right throws each shadow out to the left of the book's foot
-      const cast = this.H * 0.28;
-      n.shadow.style.width = `${(foot + cast).toFixed(1)}px`;
-      n.shadow.style.opacity = (fade * shadowK * lifted).toFixed(3);
-      n.shadow.style.transform = `translate3d(${(x - foot / 2 - cast).toFixed(1)}px, 0, 0) scale(${(0.6 + 0.4 * shadowK * lifted).toFixed(3)})`;
-    });
+      const o = smooth(Math.max(0, 1 - a));
+      const wantLift = t.v === this.hoverV && a > 0.5 ? 1 : 0;
+      t.lift += (wantLift - t.lift) * kl;
 
-    const cursor: CursorState = this.hover < 0 ? '' : this.hover === this.active ? 'open' : 'spine';
+      const ry = -90 * o + this.tiltY * o;
+      const rx = this.tiltX * o;
+      const rz = -4.5 * o;
+      const z = o * 0.2 * H;
+      const y = -o * 0.025 * H - t.lift * 0.045 * H + dropY;
+      t.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateZ(${rz.toFixed(3)}deg) rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg)`;
+      t.el.style.zIndex = String(Math.round(100 - a * 4));
+      t.el.style.opacity = fade < 1 ? fade.toFixed(3) : '';
+      t.el.style.setProperty('--shade-sp', (o * 0.55).toFixed(3));
+      t.el.style.setProperty('--shade-cv', ((1 - o) * 0.5).toFixed(3));
+
+      // contact shadow on the stone: wide under the turned cover, narrow under a spine,
+      // thrown to the left by the low sun on the right
+      const foot = ws + (d - ws) * o;
+      const cast = H * 0.28;
+      const airborne = 1 - Math.min(1, -(dropY - t.lift * 0.045 * H) / (H * 1.2));
+      t.shadow.style.width = `${(foot + cast).toFixed(1)}px`;
+      t.shadow.style.opacity = (fade * shadowK * airborne).toFixed(3);
+      t.shadow.style.transform = `translate3d(${(x - foot / 2 - cast).toFixed(1)}px, ${(o * H * 0.035).toFixed(1)}px, 0) scale(${(0.6 + 0.4 * shadowK * airborne).toFixed(3)})`;
+    }
+
+    const hovered = this.hoverV >= 0 ? this.tapes.find((t) => t.v === this.hoverV) : undefined;
+    const cursor: CursorState = this.sheetOpen
+      ? ''
+      : this.onCover || (hovered && Math.abs(this.rel(hovered.v, this.s)) < 0.5)
+        ? 'open'
+        : hovered
+          ? 'spine'
+          : '';
     if (cursor !== this.lastCursor) {
       this.lastCursor = cursor;
       this.cb.onCursor(cursor);
     }
   }
 
-  private lastCursor: CursorState = '';
-
-  private indexFrom(target: EventTarget | null): number {
+  private tapeFrom(target: EventTarget | null): Tape | undefined {
     const el = (target as HTMLElement | null)?.closest?.('.bk') as HTMLElement | null;
-    return el ? Number(el.dataset.i) : -1;
+    if (!el) return undefined;
+    const v = Number(el.dataset.v);
+    return this.tapes.find((t) => t.v === v);
   }
+
+  private onMove = (e: PointerEvent) => {
+    this.mx = e.clientX;
+    this.my = e.clientY;
+  };
 
   private onHover = (e: PointerEvent) => {
     if (this.drag?.moved) return;
-    this.hover = this.indexFrom(e.target);
+    this.hoverV = this.tapeFrom(e.target)?.v ?? -1;
   };
 
   private onLeave = () => {
-    this.hover = -1;
-  };
-
-  private onTilt = (e: PointerEvent) => {
-    this.tilt.tx = (e.clientX / innerWidth) * 2 - 1;
-    this.tilt.ty = (e.clientY / innerHeight) * 2 - 1;
+    this.hoverV = -1;
   };
 
   private onWheel = (e: WheelEvent) => {
-    if (this.nodes.length < 2) return;
+    if (this.items.length < 2 || this.sheetOpen) return;
     e.preventDefault();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    const max = this.nodes.length - 1;
-    this.T = clamp(this.T + delta / 120, -0.3, max + 0.3);
+    const max = this.items.length - 1;
+    this.T += (delta / (this.ws + this.gap)) * 0.5;
+    if (!this.loop) this.T = clamp(this.T, -0.3, max + 0.3);
     clearTimeout(this.wheelTimer);
-    this.wheelTimer = window.setTimeout(() => (this.T = clamp(Math.round(this.T), 0, max)), 140);
+    this.wheelTimer = window.setTimeout(() => {
+      this.T = Math.round(this.T);
+      if (!this.loop) this.T = clamp(this.T, 0, max);
+    }, 160);
   };
 
   private onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    this.drag = {
-      x: e.clientX,
-      T0: this.s,
-      moved: false,
-      vx: 0,
-      lx: e.clientX,
-      lt: performance.now(),
-    };
+    if (e.button !== 0 || this.sheetOpen) return;
+    this.drag = { x: e.clientX, T0: this.T, moved: false };
+    this.suppressClick = false;
     window.addEventListener('pointermove', this.onDragMove);
     window.addEventListener('pointerup', this.onUp, { once: true });
   };
@@ -357,34 +465,46 @@ export class Carousel {
     const d = this.drag;
     if (!d) return;
     const dx = e.clientX - d.x;
-    if (Math.abs(dx) > 5) d.moved = true;
-    const now = performance.now();
-    d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt);
-    d.lx = e.clientX;
-    d.lt = now;
-    const max = Math.max(0, this.nodes.length - 1);
-    let t = d.T0 - dx / (this.H * 0.17 * 1.06);
-    // rubber band past either end
-    if (t < 0) t *= 0.3;
-    if (t > max) t = max + (t - max) * 0.3;
-    this.s = t;
+    if (!d.moved && Math.abs(dx) > 5) {
+      d.moved = true;
+      this.dragging = true;
+      this.hoverV = -1;
+    }
+    if (!d.moved) return;
+    let t = d.T0 - dx / (this.ws + this.gap);
+    if (!this.loop) {
+      // rubber band past either end
+      const max = Math.max(0, this.items.length - 1);
+      if (t < 0) t *= 0.3;
+      if (t > max) t = max + (t - max) * 0.3;
+    }
     this.T = t;
   };
 
-  private onUp = (e: PointerEvent) => {
+  private onUp = () => {
     window.removeEventListener('pointermove', this.onDragMove);
     const d = this.drag;
     this.drag = null;
-    if (!d) return;
-    const max = Math.max(0, this.nodes.length - 1);
-    if (d.moved) {
-      const fling = -d.vx * 6;
-      this.T = clamp(Math.round(this.s + fling), 0, max);
+    this.dragging = false;
+    if (!d?.moved) return;
+    this.suppressClick = true;
+    this.T = Math.round(this.T);
+    if (!this.loop) this.T = clamp(this.T, 0, Math.max(0, this.items.length - 1));
+  };
+
+  private onClick = (e: MouseEvent) => {
+    if (this.suppressClick) {
+      this.suppressClick = false;
       return;
     }
-    const i = this.indexFrom(e.target);
-    if (i < 0) return;
-    if (i === this.active && Math.abs(this.s - i) < 0.3) this.cb.onOpen(i);
-    else this.goTo(i);
+    if (this.sheetOpen) return;
+    const t = this.tapeFrom(e.target);
+    if (!t) return;
+    const r = this.rel(t.v, this.s);
+    if (Math.abs(r) < 0.5) this.cb.onOpen(t.book);
+    else {
+      this.T = Math.round(this.T + r);
+      if (!this.loop) this.T = clamp(this.T, 0, Math.max(0, this.items.length - 1));
+    }
   };
 }
