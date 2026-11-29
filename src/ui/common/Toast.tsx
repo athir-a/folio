@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLibrary } from '../../state/libraryStore';
 
-/** A little pixel notice announcing what just happened. */
+/** A small glass notice announcing what just happened. */
 export function Toast() {
   const toast = useLibrary((s) => s.toast);
   const dismiss = useLibrary((s) => s.dismissToast);
@@ -21,7 +21,7 @@ export function Toast() {
         </div>
       )}
       <div className="toast__text">
-        {toast.kind === 'new-book' && <span className="toast__eyebrow">New book added!</span>}
+        {toast.kind === 'new-book' && <span className="toast__eyebrow">New on your shelf</span>}
         <strong>{toast.title}</strong>
         {toast.subtitle && <span>{toast.subtitle}</span>}
       </div>

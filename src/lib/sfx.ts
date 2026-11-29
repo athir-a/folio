@@ -95,13 +95,6 @@ export function playChime() {
   note(NOTE('E6'), 0.09, 0.3, 0.1);
 }
 
-/** Swoop for the iris wipe between the hall and the shelf, with two soft steps. */
-export function playTransition() {
-  note(NOTE('C5'), 0, 0.4, 0.05, 'triangle', NOTE('C6'));
-  hiss(0.05, 0.05, 0.15, 300, 'lowpass');
-  hiss(0.3, 0.05, 0.15, 300, 'lowpass');
-}
-
 /** Page turn: a quick paper blip. */
 export function playPageTurn() {
   hiss(0, 0.08, 0.12, 3500);

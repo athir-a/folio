@@ -4,10 +4,9 @@ import type { BookRecord } from '../db/libraryDb';
 import { extractBookInfo } from '../pdf/pdf';
 import { playChime, playOpenBook } from '../lib/sfx';
 import { useSettings } from './settingsStore';
-import { useView } from './viewStore';
 
 /**
- * Central library state. The UI, the pixel scenes and (later) gesture input all call
+ * Central library state. The UI, the carousel and gesture input all call
  * these actions, so new input methods only need to call e.g. `openBook`.
  */
 
@@ -23,7 +22,7 @@ interface LibraryState {
   books: BookRecord[];
   coverUrls: Record<string, string>;
   loaded: boolean;
-  /** Books waiting for, or playing, their "new book" animation on the shelf. */
+  /** Books waiting for, or playing, their drop onto the slab. */
   entering: Record<string, true>;
   busy: number;
   selectedId: string | null;
@@ -36,7 +35,7 @@ interface LibraryState {
   openBook: (id: string) => void;
   closeBook: () => void;
   setLastPage: (id: string, page: number) => void;
-  /** Called by the shelf scene the moment a new book hits the shelf. */
+  /** Called by the carousel the moment a new book lands on the slab. */
   land: (id: string) => void;
   finishEnter: (id: string) => void;
   showToast: (toast: Omit<Toast, 'key'>) => void;
@@ -81,8 +80,6 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       return;
     }
     await get().init();
-    // new books are shelved in front of the visitor, so walk to the shelf first
-    await useView.getState().whenAtShelf();
 
     for (const file of pdfs) {
       if (get().books.some((b) => b.fileName === file.name && b.fileSize === file.size)) {
@@ -137,12 +134,8 @@ export const useLibrary = create<LibraryState>((set, get) => ({
 
   openBook(id) {
     if (get().entering[id] || get().selectedId) return;
-    set({ selectedId: id });
     if (!muted()) playOpenBook();
-    // let the book slide off the shelf before the pages open
-    setTimeout(() => {
-      if (get().selectedId === id) set({ readerOpen: true });
-    }, 420);
+    set({ selectedId: id, readerOpen: true });
   },
 
   closeBook() {

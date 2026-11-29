@@ -16,12 +16,12 @@ export function CommentsPanel({ onJump }: { onJump: (a: Annotation) => void }) {
   return (
     <aside className="comments-panel" aria-label="Comments">
       <header className="comments-panel__header">
-        <h3>
-          Comments <span>{list.length}</span>
-        </h3>
         <button className="icon-btn" onClick={() => setPanelOpen(false)} aria-label="Close comments">
           <Icon name="close" />
         </button>
+        <h3>
+          Comments <span>{list.length}</span>
+        </h3>
       </header>
       <div className="comments-panel__list">
         {sorted.length === 0 ? (

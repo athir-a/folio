@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { useLibrary } from '../../state/libraryStore';
+import { useRef } from "react";
+import { useLibrary } from "../../state/libraryStore";
 
 export function AddBookButton() {
   const input = useRef<HTMLInputElement>(null);
@@ -8,14 +8,21 @@ export function AddBookButton() {
 
   return (
     <div className="add-book">
-      <button className="btn btn--primary btn--large" onClick={() => input.current?.click()} disabled={busy}>
+      <button
+        className="btn btn--primary"
+        onClick={() => input.current?.click()}
+        disabled={busy}
+      >
         {busy ? (
           <>
             <span className="spinner" aria-hidden="true" /> Binding your book…
           </>
         ) : (
           <>
-            <span className="btn__mark" aria-hidden="true">+</span> Add a book
+            <span className="btn__mark" aria-hidden="true">
+              +
+            </span>{" "}
+            Add a book
           </>
         )}
       </button>
@@ -27,7 +34,7 @@ export function AddBookButton() {
         hidden
         onChange={(e) => {
           if (e.target.files?.length) void addFiles(e.target.files);
-          e.target.value = '';
+          e.target.value = "";
         }}
       />
     </div>
