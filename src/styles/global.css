@@ -281,8 +281,7 @@ button {
 }
 
 .btn:focus-visible,
-.tabs__tab:focus-visible,
-.arrow:focus-visible {
+.tabs__tab:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
 }
@@ -556,38 +555,6 @@ button {
   animation: swap-down 0.55s var(--ease) both;
 }
 
-.arrow {
-  position: fixed;
-  bottom: calc(var(--base) + var(--bk-h) / 2 - 22px);
-  z-index: 7;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  font-size: 18px;
-  transition:
-    opacity 0.2s ease,
-    background 0.2s ease;
-}
-
-.arrow:hover:not(:disabled) {
-  background: rgba(255, 244, 228, 0.26);
-}
-
-.arrow:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-.arrow--prev {
-  left: max(20px, calc(50% - var(--sw) * 0.5));
-}
-
-.arrow--next {
-  right: max(20px, calc(50% - var(--sw) * 0.5));
-}
-
 .empty {
   position: fixed;
   left: 50%;
@@ -632,48 +599,261 @@ button {
   pointer-events: none;
 }
 
-/* ---------- detail sheet ---------- */
+/* ---------- the open book ---------- */
 
-.sheet {
+/*
+ * A selected book flies off the shelf and its cover swings open on the spine: the
+ * left page is a bookplate, the right page is the page you stopped on.
+ */
+.ob {
+  --pg-h: min(74vh, 660px, calc(44vw * 1.414));
+  --pg-w: calc(var(--pg-h) / 1.414);
+  --paper: #fbf6ea;
+  --paper-ink: #2a221c;
   position: fixed;
   inset: 0;
   z-index: 9;
   display: grid;
   place-items: center;
-  padding: 24px;
 }
 
-.sheet__backdrop {
+.ob__backdrop {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.25), rgba(30, 16, 8, 0.6));
+  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.35), rgba(30, 16, 8, 0.7));
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
-.sheet__card {
+.ob__book {
   position: relative;
+  width: calc(var(--pg-w) * 2);
+  height: var(--pg-h);
+  perspective: 2400px;
+  pointer-events: none;
+}
+
+/* the closed book sits where the right-hand page will be */
+.ob__closed {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--pg-w);
+  height: var(--pg-h);
+  transform-style: preserve-3d;
+  pointer-events: auto;
+}
+
+.ob__page {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr);
-  gap: 32px;
-  width: min(820px, 100%);
-  padding: 32px;
-  border-radius: 22px;
-  background: rgba(58, 38, 28, 0.55);
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  padding: calc(var(--pg-h) * 0.05) calc(var(--pg-w) * 0.08);
+  border: 0;
+  border-radius: 2px 6px 6px 2px;
+  background: linear-gradient(90deg, rgba(60, 40, 20, 0.22), rgba(60, 40, 20, 0.06) 7%, transparent 16%), var(--paper);
+  color: var(--paper-ink);
+  text-align: center;
+  box-shadow:
+    0 30px 60px -20px rgba(10, 4, 0, 0.6),
+    /* a few page edges peeking out under the top sheet */ 2px 2px 0 -1px #efe6d2,
+    4px 4px 0 -2px #e6dbc3;
+  cursor: pointer;
 }
 
-.sheet__art {
-  align-self: start;
+.ob__running,
+.ob__foot,
+.ob__eyebrow {
+  font-family: var(--sans);
+  font-size: clamp(8px, 1vw, 10px);
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(42, 34, 28, 0.62);
 }
 
-.sheet__poster {
+.ob__running {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ob__sheet {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ob__sheet canvas {
+  max-width: 100%;
+  max-height: 100%;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.ob__sheet canvas.is-ready {
+  opacity: 1;
+}
+
+.ob__foot {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ob__foot em {
+  margin-left: 0.8em;
+  font-style: normal;
+  opacity: 0.7;
+}
+
+.ob__page--right:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+}
+
+/* the cover leaf hinges on the spine (its left edge) */
+.ob__leaf {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+}
+
+.ob__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ob__front {
+  border-radius: 2px 6px 6px 2px;
+  background: #6b5240;
+  box-shadow: inset 6px 0 10px -4px rgba(0, 0, 0, 0.45);
+}
+
+.ob__front img {
   display: block;
   width: 100%;
-  max-height: 64vh;
-  aspect-ratio: 636 / 900;
-  overflow: visible;
-  filter: drop-shadow(0 18px 30px rgba(10, 4, 0, 0.45));
+  height: 100%;
+  object-fit: cover;
 }
 
-/* every line of the details sits in its own mask and rises out of it */
+/* the inside of the cover becomes the left page */
+.ob__back {
+  transform: rotateY(180deg);
+  border-radius: 6px 2px 2px 6px;
+  background: linear-gradient(270deg, rgba(60, 40, 20, 0.22), rgba(60, 40, 20, 0.06) 7%, transparent 16%), var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 30px 60px -20px rgba(10, 4, 0, 0.6);
+}
+
+.ob__shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ob__plate {
+  position: absolute;
+  inset: calc(var(--pg-w) * 0.07);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid rgba(42, 34, 28, 0.22);
+  text-align: center;
+}
+
+.ob__title {
+  margin: 6px 0 0;
+  font-family: var(--serif);
+  font-size: clamp(20px, 2.6vw, 38px);
+  font-weight: 400;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.ob__author {
+  font-family: var(--serif);
+  font-size: clamp(13px, 1.2vw, 16px);
+  color: rgba(42, 34, 28, 0.75);
+}
+
+.ob__progress {
+  margin-top: 18px;
+  font-size: 12px;
+  color: rgba(42, 34, 28, 0.62);
+}
+
+.ob__bar {
+  display: block;
+  width: min(180px, 100%);
+  height: 2px;
+  margin: 8px auto 0;
+  background: rgba(42, 34, 28, 0.14);
+}
+
+.ob__bar span {
+  display: block;
+  height: 100%;
+  background: var(--amber-deep);
+}
+
+.ob__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ob__link {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: rgba(42, 34, 28, 0.6);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ob__link:hover {
+  color: var(--paper-ink);
+}
+
+.ob__link--danger {
+  color: #a3361f;
+}
+
+.ob__close {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hair);
+  border-radius: 50%;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink);
+}
+
+/* every line of the bookplate sits in its own mask and rises out of it */
 .m {
   overflow: hidden;
 }
@@ -682,77 +862,10 @@ button {
   display: block;
 }
 
-/* room for the buttons' shadows and focus rings inside their mask */
+/* room for the button's shadow and focus ring inside its mask */
 .m--pad {
   margin: -8px;
   padding: 8px;
-}
-
-.sheet__info {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-}
-
-.sheet__info .lbl {
-  margin: 0;
-  color: var(--amber);
-}
-
-.sheet__title {
-  margin: 10px 0 12px;
-  font-family: var(--serif);
-  font-size: clamp(28px, 4vw, 44px);
-  font-weight: 400;
-  line-height: 1.08;
-  overflow-wrap: anywhere;
-}
-
-.sheet__meta {
-  margin: 0 0 14px;
-  color: var(--ink-dim);
-}
-
-.sheet__barwrap {
-  margin-bottom: 26px;
-}
-
-.sheet__bar {
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 246, 234, 0.18);
-  overflow: hidden;
-}
-
-.sheet__bar div {
-  height: 100%;
-  background: var(--amber);
-}
-
-.sheet__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.sheet__close {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  font-size: 24px;
-  line-height: 1;
-  color: var(--ink-dim);
-}
-
-.sheet__close:hover {
-  background: rgba(255, 244, 228, 0.14);
-  color: var(--ink);
 }
 
 /* ---------- ring cursor ---------- */
@@ -1749,10 +1862,6 @@ button {
     top: 110px;
   }
 
-  .arrow {
-    display: none;
-  }
-
   /* the slab overflows a phone, so books fade out at the screen edges instead of being cut off */
   .stage {
     width: 100vw;
@@ -1766,17 +1875,25 @@ button {
     justify-content: center;
   }
 
-  .sheet__card {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    padding: 22px;
-    max-height: calc(100vh - 32px);
-    overflow-y: auto;
+  /* a phone shows the spread small, so the bookplate tightens up */
+  .ob {
+    --pg-h: min(70vh, calc(47vw * 1.414));
   }
 
-  .sheet__art {
-    justify-self: center;
-    width: min(46vw, 200px);
+  .ob__plate {
+    padding: 8px;
+    gap: 3px;
+  }
+
+  .ob__progress {
+    margin-top: 8px;
+    font-size: 10px;
+  }
+
+  .ob__actions .btn {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 11px;
   }
 
   .reader__header {

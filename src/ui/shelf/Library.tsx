@@ -3,7 +3,7 @@ import type { BookRecord } from '../../db/libraryDb';
 import { useLibrary } from '../../state/libraryStore';
 import { SettingsButtons } from '../common/SettingsButtons';
 import { AddBookButton } from './AddBookButton';
-import { BookSheet } from './BookSheet';
+import { OpenBook } from './OpenBook';
 import { Carousel, type CursorState } from './carousel';
 import { Cursor } from './Cursor';
 import { fallbackCover, spineImage } from './spineArt';
@@ -54,7 +54,6 @@ export function Library() {
   const [dir, setDir] = useState(1);
   const [cursor, setCursor] = useState<CursorState>('');
   const [sheetFor, setSheetFor] = useState<string | null>(null);
-  const [looping, setLooping] = useState(false);
   /** Spine art per book (plus a typeset cover when the PDF had none), and the render it came from. */
   const [art, setArt] = useState<Record<string, { spine: string; fallback?: string; src: string }>>({});
   /** The new book whose turn it is: it has a slot on the shelf and is about to fall into it. */
@@ -85,7 +84,7 @@ export function Library() {
       },
       onOpen: (i) => setSheetFor(shelfRef.current[i]?.id ?? null),
       onCursor: setCursor,
-      onLoop: setLooping,
+      onLoop: () => undefined,
     });
     carousel.current = c;
     return () => {
@@ -270,27 +269,6 @@ export function Library() {
 
       <div ref={stage} className="stage" aria-label="Your books" role="listbox" />
 
-      {shelf.length > 1 && (
-        <>
-          <button
-            className="arrow arrow--prev glass"
-            aria-label="Previous book"
-            onClick={() => carousel.current?.step(-1)}
-            disabled={!looping && active === 0}
-          >
-            ←
-          </button>
-          <button
-            className="arrow arrow--next glass"
-            aria-label="Next book"
-            onClick={() => carousel.current?.step(1)}
-            disabled={!looping && active === shelf.length - 1}
-          >
-            →
-          </button>
-        </>
-      )}
-
       {empty && (
         <div className="empty glass">
           <p className="empty__title">An empty slab, waiting for stories</p>
@@ -305,7 +283,7 @@ export function Library() {
       </footer>
 
       {sheetBook && (
-        <BookSheet
+        <OpenBook
           book={sheetBook}
           cover={coverUrls[sheetBook.id] ?? art[sheetBook.id]?.fallback}
           from={() => carousel.current?.coverRect() ?? null}

@@ -90,3 +90,31 @@ function dominantColor(ctx: CanvasRenderingContext2D, w: number, h: number): str
   const best = bins.indexOf(Math.max(...bins));
   return cozify(best * 15 + 7.5);
 }
+
+/**
+ * The chapter a page belongs to, from the PDF's outline (bookmarks): the last top- or
+ * second-level entry that starts on or before the page. Undefined when the PDF has none.
+ */
+export async function chapterAt(doc: PdfDocument, page: number): Promise<string | undefined> {
+  const outline = await doc.getOutline().catch(() => null);
+  if (!outline?.length) return undefined;
+  type Item = (typeof outline)[number];
+  const entries: { title: string; page: number }[] = [];
+  const walk = async (items: Item[], depth: number) => {
+    for (const item of items) {
+      try {
+        const dest = typeof item.dest === 'string' ? await doc.getDestination(item.dest) : item.dest;
+        const ref = dest?.[0];
+        if (ref && typeof ref === 'object')
+          entries.push({ title: item.title, page: (await doc.getPageIndex(ref)) + 1 });
+        else if (typeof ref === 'number') entries.push({ title: item.title, page: ref + 1 });
+      } catch {
+        /* an entry pointing nowhere is skipped */
+      }
+      if (depth < 1 && item.items?.length) await walk(item.items, depth + 1);
+    }
+  };
+  await walk(outline, 0);
+  const before = entries.filter((e) => e.page <= page).sort((a, b) => a.page - b.page);
+  return before.length ? before[before.length - 1].title.trim() || undefined : undefined;
+}
