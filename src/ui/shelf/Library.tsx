@@ -287,6 +287,7 @@ export function Library() {
           book={sheetBook}
           cover={coverUrls[sheetBook.id] ?? art[sheetBook.id]?.fallback}
           from={() => carousel.current?.coverRect() ?? null}
+          lift={(on) => carousel.current?.liftCover(on)}
           onClose={() => setSheetFor(null)}
         />
       )}

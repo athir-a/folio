@@ -85,6 +85,7 @@ export class Carousel {
   private last = 0;
   private paused = false;
   private sheetOpen = false;
+  private lifted: HTMLElement | null = null;
   private mx = -1;
   private my = -1;
   private tiltX = 0;
@@ -256,6 +257,13 @@ export class Carousel {
   coverRect(): DOMRect | null {
     const t = this.front();
     return t ? t.cover.getBoundingClientRect() : null;
+  }
+
+  /** Hides the open book's cover on the shelf while it's lifted off as the open book. */
+  liftCover(lifted: boolean) {
+    if (this.lifted) this.lifted.style.visibility = '';
+    this.lifted = lifted ? (this.front()?.cover ?? null) : null;
+    if (this.lifted) this.lifted.style.visibility = 'hidden';
   }
 
   setPaused(p: boolean) {

@@ -601,13 +601,12 @@ button {
   pointer-events: none;
 }
 
-/* ---------- the selected book's card ---------- */
+/* ---------- the selected book, open ---------- */
 
 /*
- * A frosted card that grows out of the turned cover. Its foot tucks behind the grass in
- * front of the slab (the card lives under the grass layer), with enough padding that
- * nothing important is hidden. Inside: a small copy of the book opening, and the details
- * in large type.
+ * The book lifts off the shelf, comes forward and opens. The left page (the inside of
+ * the cover) carries the details, progress and actions; the right page is the page you
+ * stopped on. It lives under the grass layer, standing just above the slab.
  */
 .sheet {
   position: fixed;
@@ -618,149 +617,55 @@ button {
 .sheet__backdrop {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.25), rgba(30, 16, 8, 0.6));
+  background: radial-gradient(ellipse at center, rgba(30, 16, 8, 0.35), rgba(30, 16, 8, 0.7));
 }
 
-.sheet__card {
-  /* how far the card runs down behind the grass */
-  --tuck: 6.5vh;
+.sheet__stage {
   position: absolute;
-  top: 128px;
-  bottom: calc(var(--base) - 5vh);
-  left: 50%;
+  top: 110px;
+  bottom: calc(var(--base) - 2vh);
+  left: 0;
+  right: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 48px;
-  width: min(1100px, 94vw);
-  padding: 32px 44px calc(var(--tuck) + 28px);
-  border-radius: 24px;
-  background: rgba(58, 38, 28, 0.55);
-  transform: translateX(-50%);
+  place-items: center;
+  pointer-events: none;
 }
 
 .sheet__close {
   position: absolute;
-  top: 14px;
-  right: 16px;
-  width: 36px;
-  height: 36px;
-  border: 0;
+  top: -46px;
+  right: -6px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--hair);
   border-radius: 50%;
-  background: none;
-  font-size: 24px;
+  background: rgba(58, 38, 28, 0.45);
+  font-size: 22px;
   line-height: 1;
-  color: var(--ink-dim);
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .sheet__close:hover {
-  background: rgba(255, 244, 228, 0.14);
-  color: var(--ink);
+  background: rgba(255, 244, 228, 0.2);
 }
 
-/* --- the details --- */
-
-.sheet__info {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
+.sheet__close:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }
-
-.sheet__info .lbl {
-  color: var(--amber);
-}
-
-.sheet__title {
-  margin: 10px 0 14px;
-  font-family: var(--serif);
-  font-size: clamp(34px, 4.4vw, 64px);
-  font-weight: 400;
-  line-height: 1.04;
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
-}
-
-.sheet__meta {
-  font-size: 15px;
-  color: var(--ink-dim);
-}
-
-.sheet__progress {
-  margin-top: 26px;
-}
-
-.sheet__progress .m__in {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.sheet__pct {
-  font-family: var(--serif);
-  font-size: clamp(34px, 3.4vw, 48px);
-  line-height: 1;
-  color: var(--amber);
-  text-shadow: 0 0 24px rgba(242, 166, 90, 0.35);
-}
-
-.sheet__pctlabel {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--ink-dim);
-}
-
-.sheet__bar {
-  height: 8px;
-  margin: 12px 0 30px;
-  border-radius: 999px;
-  background: rgba(255, 246, 234, 0.16);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
-}
-
-.sheet__bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #f7c27f, var(--amber), var(--amber-deep));
-  box-shadow: 0 0 14px rgba(242, 166, 90, 0.6);
-  transform-origin: 0 50%;
-}
-
-.sheet__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-/* every line of the details sits in its own mask and rises out of it */
-.m {
-  overflow: hidden;
-}
-
-.m__in {
-  display: block;
-}
-
-/* room for the buttons' shadows and focus rings inside their mask */
-.m--pad {
-  margin: -8px;
-  padding: 8px;
-}
-
-/* --- the little book, opening --- */
 
 .sheet__book {
-  --pg-h: min(400px, calc(26vw * 1.414), calc(100vh - var(--base) - 230px));
+  --pg-h: max(240px, min(620px, calc(100vh - var(--base) - 170px), 64vw));
   --pg-w: calc(var(--pg-h) / 1.414);
   --paper: #fbf6ea;
   --paper-ink: #2a221c;
   position: relative;
   width: calc(var(--pg-w) * 2);
   height: var(--pg-h);
-  perspective: 1800px;
+  perspective: 2200px;
+  pointer-events: auto;
 }
 
 /* the closed book sits where the right-hand page will be */
@@ -884,29 +789,122 @@ button {
 
 .ob__plate {
   position: absolute;
-  inset: calc(var(--pg-w) * 0.08);
+  inset: calc(var(--pg-w) * 0.06);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--pg-h) * 0.012);
-  padding: calc(var(--pg-w) * 0.06);
+  padding: calc(var(--pg-w) * 0.07) calc(var(--pg-w) * 0.08);
   border: 1px solid rgba(42, 34, 28, 0.22);
   text-align: center;
 }
 
-.ob__title {
-  margin-top: calc(var(--pg-h) * 0.01);
-  font-family: var(--serif);
-  font-size: calc(var(--pg-w) * 0.1);
-  line-height: 1.1;
-  overflow-wrap: anywhere;
+.ob__eyebrow {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #b4642a;
 }
 
-.ob__author {
+.ob__title {
+  display: -webkit-box;
+  margin: calc(var(--pg-h) * 0.018) 0 calc(var(--pg-h) * 0.014);
   font-family: var(--serif);
-  font-size: calc(var(--pg-w) * 0.05);
-  color: rgba(42, 34, 28, 0.75);
+  font-size: clamp(17px, calc(var(--pg-w) * 0.095), 40px);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.ob__meta {
+  font-size: clamp(10px, calc(var(--pg-w) * 0.034), 13px);
+  line-height: 1.4;
+  color: rgba(42, 34, 28, 0.68);
+}
+
+.ob__rule {
+  width: 28%;
+  height: 1px;
+  margin: calc(var(--pg-h) * 0.035) 0;
+  background: rgba(42, 34, 28, 0.25);
+}
+
+.ob__progress {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.ob__pct {
+  font-family: var(--serif);
+  font-size: clamp(22px, calc(var(--pg-w) * 0.11), 46px);
+  line-height: 1;
+  color: var(--amber-deep);
+}
+
+.ob__pctlabel {
+  font-size: clamp(10px, calc(var(--pg-w) * 0.032), 13px);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(42, 34, 28, 0.68);
+}
+
+.ob__bar {
+  align-self: stretch;
+  height: max(5px, calc(var(--pg-h) * 0.012));
+  margin: calc(var(--pg-h) * 0.022) 0 calc(var(--pg-h) * 0.045);
+  border-radius: 999px;
+  background: rgba(42, 34, 28, 0.12);
+  box-shadow: inset 0 1px 2px rgba(42, 34, 28, 0.18);
+  overflow: hidden;
+}
+
+.ob__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f7c27f, var(--amber), var(--amber-deep));
+  transform-origin: 0 50%;
+}
+
+.ob__actions {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: calc(var(--pg-h) * 0.016);
+}
+
+.ob__actions .btn {
+  justify-content: center;
+  height: clamp(30px, calc(var(--pg-h) * 0.068), 42px);
+  padding: 0 12px;
+  font-size: clamp(11px, calc(var(--pg-w) * 0.036), 14px);
+}
+
+.ob__actions .btn--primary {
+  box-shadow: 0 4px 12px rgba(217, 130, 58, 0.3);
+}
+
+.ob__actions .btn--ghost {
+  border-color: rgba(42, 34, 28, 0.25);
+  color: var(--paper-ink);
+}
+
+.ob__actions .btn--ghost:hover {
+  background: rgba(42, 34, 28, 0.06);
+}
+
+.ob__actions .btn--danger {
+  background: #b4442c;
+  border-color: #b4442c;
 }
 
 /* blank paper (with the same spine shading) that the ink eats through to form the page */
@@ -1926,34 +1924,13 @@ button {
     justify-content: center;
   }
 
-  /* phones stack the little book over the details, and the card scrolls if it must */
-  .sheet__card {
-    top: 108px;
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 20px;
-    padding: 22px 22px calc(var(--tuck) + 20px);
-    overflow-y: auto;
-  }
-
+  /* on phones the open book spans the screen, so the close button sits inside its corner */
   .sheet__book {
-    --pg-h: min(30vh, calc(40vw * 1.414));
+    --pg-h: min(calc(47vw * 1.414), calc(100vh - var(--base) - 150px));
   }
 
-  .sheet__info {
-    align-self: stretch;
-  }
-
-  .sheet__title {
-    font-size: 32px;
-  }
-
-  .sheet__progress {
-    margin-top: 16px;
-  }
-
-  .sheet__bar {
-    margin-bottom: 20px;
+  .sheet__close {
+    right: 0;
   }
 
   .reader__header {
