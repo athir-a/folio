@@ -622,8 +622,8 @@ button {
 
 .sheet__stage {
   position: absolute;
-  top: 96px;
-  bottom: 10vh;
+  top: 84px;
+  bottom: 14vh;
   left: 0;
   right: 0;
   display: grid;
@@ -657,7 +657,7 @@ button {
 }
 
 .sheet__book {
-  --pg-h: max(240px, min(880px, calc(90vh - 130px), 64vw));
+  --pg-h: max(240px, min(880px, calc(86vh - 118px), 64vw));
   --pg-w: calc(var(--pg-h) / 1.414);
   --paper: #fbf6ea;
   --paper-ink: #2a221c;
@@ -1926,7 +1926,7 @@ button {
 
   /* on phones the open book spans the screen, so the close button sits inside its corner */
   .sheet__book {
-    --pg-h: min(calc(47vw * 1.414), calc(90vh - 130px));
+    --pg-h: min(calc(47vw * 1.414), calc(86vh - 118px));
   }
 
   .sheet__close {
