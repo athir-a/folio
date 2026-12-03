@@ -24,7 +24,7 @@
   --slab-bottom: -7vh;
   /* the books stand 40% of the way down the slab art, on its top surface */
   --base: calc(var(--slab-bottom) + var(--slab-h) * 0.6);
-  --bk-h: min(calc(var(--sw) * 0.23), 34vh);
+  --bk-h: min(calc(var(--sw) * 0.29), 42vh);
 }
 
 * {
@@ -1859,8 +1859,8 @@ button {
   :root {
     --sw: 150vw;
     --slab-bottom: -4vh;
-    /* phones get much bigger books: the front cover is about 40% of the screen width */
-    --bk-h: min(58vw, 34vh);
+    /* phones get much bigger books: the front cover is about half the screen width */
+    --bk-h: min(70vw, 42vh);
   }
 
   .topbar {
