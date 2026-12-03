@@ -14,6 +14,12 @@ interface Props {
   /** Hides (or shows again) the cover on the shelf while this book is out. */
   lift: (lifted: boolean) => void;
   onClose: () => void;
+  /** Whether there's another book to switch to with the arrow keys. */
+  canStep: boolean;
+  /** Called once this book has slid away, to bring in the next (1) or previous (-1) book. */
+  onStep: (dir: 1 | -1) => void;
+  /** Set when this book arrives from a neighbour rather than from the shelf: the side it slides in from. */
+  enter?: 1 | -1;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,6 +27,19 @@ const LIFT_EASE = 'cubic-bezier(.76,0,.18,1)';
 const SWING = 'cubic-bezier(.62,0,.24,1)';
 const TILT = 'rotate(-4.5deg)';
 const PAPER = '#fbf6ea';
+
+/** Switching books: the open book slides off to one side, and the next slides in, already open. */
+const SLIDE_OUT = 380;
+const SLIDE_IN = 640;
+const SLIDE_EASE_OUT = 'cubic-bezier(.55,0,.75,.2)';
+const SLIDE_EASE_IN = 'cubic-bezier(.16,.84,.24,1)';
+/** Where a sliding book sits off to one side (`side` is -1 for the left, 1 for the right). */
+const aside = (side: number) =>
+  `perspective(1800px) translateX(${side * 46}vw) rotateY(${-side * 24}deg) scale(0.9)`;
+const CENTRED = 'perspective(1800px) translateX(0vw) rotateY(0deg) scale(1)';
+
+/** The same pages forming, sooner, for a book slid in from a neighbour. */
+const T_SWITCH = { inkLeftAt: 300, inkRightAt: 440, ink: 950, barAt: 700 };
 
 /** Timeline, in ms from the moment the book is selected. */
 const T = {
@@ -54,7 +73,8 @@ function onShelf(r: DOMRect | null, c: DOMRect, shift: number) {
  * both pages form out of spreading ink: on the left, the book's details, your progress
  * and what to do with it; on the right, the page you stopped on.
  */
-export function BookCard({ book, cover, from, lift, onClose }: Props) {
+export function BookCard({ book, cover, from, lift, onClose, canStep, onStep, enter }: Props) {
+  const stageEl = useRef<HTMLDivElement>(null);
   const spread = useRef<HTMLDivElement>(null);
   const closed = useRef<HTMLDivElement>(null);
   const leaf = useRef<HTMLDivElement>(null);
@@ -116,6 +136,28 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
     const ms = (n: number) => (instant ? 1 : n);
     const at = (n: number) => (instant ? 0 : n);
 
+    if (enter) {
+      // slid in from a neighbour: the book is already open and the backdrop already down
+      lift(true);
+      const hold = { duration: 0, fill: 'both' as const };
+      cov.animate([{ transform: 'rotateY(-180deg)' }], hold);
+      cov.querySelectorAll<HTMLElement>('.ob__shade').forEach((s, i) =>
+        s.animate([{ opacity: i === 0 ? 0.5 : 0 }], hold),
+      );
+      stageEl.current?.animate([{ transform: aside(enter), opacity: 0 }, { transform: CENTRED, opacity: 1 }], {
+        duration: ms(SLIDE_IN),
+        easing: SLIDE_EASE_IN,
+        fill: 'both',
+      });
+      bar.current?.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+        duration: ms(900),
+        delay: at(T_SWITCH.barAt),
+        easing: 'cubic-bezier(.2,.8,.2,1)',
+        fill: 'both',
+      });
+      return;
+    }
+
     // measured before anything moves: where the closed book ends up
     const c = cl.getBoundingClientRect();
     const shift = c.width / 2;
@@ -163,9 +205,10 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // the shelf gets its cover back when the book is put away
+  // the shelf gets its cover back when the book is put away. A layout effect, so that when
+  // switching books this runs before the next book hides its own cover.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => () => lift(false), []);
+  useLayoutEffect(() => () => lift(false), []);
 
   // ---------- close: the cover swings shut and the book goes back onto the shelf ----------
   const close = (after?: () => void) => {
@@ -227,9 +270,27 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
     window.setTimeout(onClose, reduced() ? 0 : 450);
   };
 
+  // ---------- switch: this book slides away, and the neighbour comes in from the other side ----------
+  const step = (dir: 1 | -1) => {
+    const st = stageEl.current;
+    if (leaving.current || !canStep) return;
+    leaving.current = true;
+    if (!st || reduced()) return onStep(dir);
+    st.animate([{ transform: CENTRED, opacity: 1 }, { transform: aside(-dir), opacity: 0 }], {
+      duration: SLIDE_OUT,
+      easing: SLIDE_EASE_OUT,
+      fill: 'forwards',
+    }).onfinish = () => onStep(dir);
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
+        e.preventDefault();
+        if (!e.repeat) step(e.key === 'ArrowRight' ? 1 : -1);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -238,7 +299,7 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={book.title}>
       <div ref={backdrop} className="sheet__backdrop" onClick={() => close()} />
-      <div className="sheet__stage">
+      <div ref={stageEl} className="sheet__stage">
         <div ref={spread} className="sheet__book">
           <div ref={closed} className="ob__closed">
             {/* the right page: the page you stopped on */}
@@ -251,7 +312,13 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
                 {book.title}
                 <em>{page}</em>
               </span>
-              <InkVeil paper={PAPER} delay={T.inkRightAt} duration={T.ink} seed={seed + 1} spine="left" />
+              <InkVeil
+                paper={PAPER}
+                delay={enter ? T_SWITCH.inkRightAt : T.inkRightAt}
+                duration={enter ? T_SWITCH.ink : T.ink}
+                seed={seed + 1}
+                spine="left"
+              />
             </button>
 
             <div ref={leaf} className="ob__leaf">
@@ -294,7 +361,13 @@ export function BookCard({ book, cover, from, lift, onClose }: Props) {
                     )}
                   </div>
                 </div>
-                <InkVeil paper={PAPER} delay={T.inkLeftAt} duration={T.ink} seed={seed} spine="right" />
+                <InkVeil
+                  paper={PAPER}
+                  delay={enter ? T_SWITCH.inkLeftAt : T.inkLeftAt}
+                  duration={enter ? T_SWITCH.ink : T.ink}
+                  seed={seed}
+                  spine="right"
+                />
                 <span className="ob__shade" />
               </div>
             </div>

@@ -54,6 +54,8 @@ export function Library() {
   const [dir, setDir] = useState(1);
   const [cursor, setCursor] = useState<CursorState>('');
   const [sheetFor, setSheetFor] = useState<string | null>(null);
+  /** When the open book was switched to with the arrow keys: the side it slides in from. */
+  const [sheetEnter, setSheetEnter] = useState<1 | -1 | undefined>();
   /** Spine art per book (plus a typeset cover when the PDF had none), and the render it came from. */
   const [art, setArt] = useState<Record<string, { spine: string; fallback?: string; src: string }>>({});
   /** The new book whose turn it is: it has a slot on the shelf and is about to fall into it. */
@@ -82,7 +84,10 @@ export function Library() {
         setActive(i);
         setDir(d);
       },
-      onOpen: (i) => setSheetFor(shelfRef.current[i]?.id ?? null),
+      onOpen: (i) => {
+        setSheetEnter(undefined);
+        setSheetFor(shelfRef.current[i]?.id ?? null);
+      },
       onCursor: setCursor,
       onLoop: () => undefined,
     });
@@ -174,7 +179,10 @@ export function Library() {
       if (t.closest('input, textarea, [contenteditable]')) return;
       if (e.key === 'ArrowRight') carousel.current?.step(1);
       else if (e.key === 'ArrowLeft') carousel.current?.step(-1);
-      else if (e.key === 'Enter' && shelf[active] && !t.closest('button')) setSheetFor(shelf[active].id);
+      else if (e.key === 'Enter' && shelf[active] && !t.closest('button')) {
+        setSheetEnter(undefined);
+        setSheetFor(shelf[active].id);
+      }
       else return;
       e.preventDefault();
     };
@@ -205,6 +213,18 @@ export function Library() {
 
   const empty = loaded && books.length === 0;
   const sheetBook = books.find((b) => b.id === sheetFor);
+
+  /** Swaps the open book for its neighbour on the shelf, wrapping round at the ends. */
+  const stepSheet = (dir: 1 | -1) => {
+    const N = shelf.length;
+    const i = shelf.findIndex((b) => b.id === sheetFor);
+    if (N < 2 || i < 0) return;
+    const next = (i + dir + N) % N;
+    // the shelf behind follows, so closing puts the book back in its own slot
+    carousel.current?.goTo(next);
+    setSheetEnter(dir);
+    setSheetFor(shelf[next].id);
+  };
 
   return (
     <div className={`library ${reading ? 'library--hidden' : ''}`}>
@@ -284,7 +304,11 @@ export function Library() {
 
       {sheetBook && (
         <BookCard
+          key={sheetBook.id}
           book={sheetBook}
+          enter={sheetEnter}
+          canStep={shelf.length > 1}
+          onStep={stepSheet}
           cover={coverUrls[sheetBook.id] ?? art[sheetBook.id]?.fallback}
           from={() => carousel.current?.coverRect() ?? null}
           lift={(on) => carousel.current?.liftCover(on)}

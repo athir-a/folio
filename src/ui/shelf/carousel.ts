@@ -262,7 +262,8 @@ export class Carousel {
   /** Hides the open book's cover on the shelf while it's lifted off as the open book. */
   liftCover(lifted: boolean) {
     if (this.lifted) this.lifted.style.visibility = '';
-    this.lifted = lifted ? (this.front()?.cover ?? null) : null;
+    // the book the shelf is heading to: when switching books it hasn't got there yet
+    this.lifted = lifted ? (this.front(this.T)?.cover ?? null) : null;
     if (this.lifted) this.lifted.style.visibility = 'hidden';
   }
 
@@ -330,11 +331,11 @@ export class Carousel {
     return r * (this.ws + this.gap) + (this.d - this.ws + 1.6 * this.gap) * B(r);
   }
 
-  private front(): Tape | undefined {
+  private front(at = this.s): Tape | undefined {
     let best: Tape | undefined;
     let bestR = Infinity;
     for (const t of this.tapes) {
-      const r = Math.abs(this.rel(t.v, this.s));
+      const r = Math.abs(this.rel(t.v, at));
       if (r < bestR) {
         bestR = r;
         best = t;
