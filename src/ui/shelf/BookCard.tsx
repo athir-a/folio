@@ -38,8 +38,8 @@ const aside = (side: number) =>
   `perspective(1800px) translateX(${side * 46}vw) rotateY(${-side * 24}deg) scale(0.9)`;
 const CENTRED = 'perspective(1800px) translateX(0vw) rotateY(0deg) scale(1)';
 
-/** The same pages forming, sooner, for a book slid in from a neighbour. */
-const T_SWITCH = { inkLeftAt: 300, inkRightAt: 440, ink: 950, barAt: 700 };
+/** A book slid in from a neighbour arrives with its pages already printed; only the bar fills. */
+const T_SWITCH = { barAt: 350 };
 
 /** Timeline, in ms from the moment the book is selected. */
 const T = {
@@ -312,13 +312,9 @@ export function BookCard({ book, cover, from, lift, onClose, canStep, onStep, en
                 {book.title}
                 <em>{page}</em>
               </span>
-              <InkVeil
-                paper={PAPER}
-                delay={enter ? T_SWITCH.inkRightAt : T.inkRightAt}
-                duration={enter ? T_SWITCH.ink : T.ink}
-                seed={seed + 1}
-                spine="left"
-              />
+              {!enter && (
+                <InkVeil paper={PAPER} delay={T.inkRightAt} duration={T.ink} seed={seed + 1} spine="left" />
+              )}
             </button>
 
             <div ref={leaf} className="ob__leaf">
@@ -361,13 +357,9 @@ export function BookCard({ book, cover, from, lift, onClose, canStep, onStep, en
                     )}
                   </div>
                 </div>
-                <InkVeil
-                  paper={PAPER}
-                  delay={enter ? T_SWITCH.inkLeftAt : T.inkLeftAt}
-                  duration={enter ? T_SWITCH.ink : T.ink}
-                  seed={seed}
-                  spine="right"
-                />
+                {!enter && (
+                  <InkVeil paper={PAPER} delay={T.inkLeftAt} duration={T.ink} seed={seed} spine="right" />
+                )}
                 <span className="ob__shade" />
               </div>
             </div>
